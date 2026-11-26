@@ -82,6 +82,215 @@ through the ordinary data-loading route. See
 [`_variables.py`](../../lib/iris/fileformats/cf/_variables.py) and
 [`actions.py`](../../lib/iris/fileformats/_nc_load_rules/actions.py).
 
+## Variable Classes and Method Calls
+
+The class diagram shows the storage interface and its NetCDF and Zarr
+implementations. `CFDataVariable`, `CFCoordinateVariable`, and
+`CFLabelVariable` are examples of semantic CF subclasses; they all keep their
+storage adapter in `cf_data`.
+
+```mermaid
+classDiagram
+    direction LR
+
+    class CFVariable {
+        cf_data
+        __getitem__(key)
+    }
+    class CFDataVariable
+    class CFCoordinateVariable
+    class CFLabelVariable
+
+    class CFDatasetVariable {
+        <<interface>>
+        __getitem__(keys)
+        __setitem__(keys, values)
+        read_data(chunking_policy)
+        write_handle()
+    }
+    class NetCDFDatasetVariable {
+        __getitem__(keys)
+        __setitem__(keys, values)
+        read_data(chunking_policy)
+        write_handle()
+    }
+    class ZarrDatasetVariable {
+        __getitem__(keys)
+        __setitem__(keys, values)
+        read_data(chunking_policy)
+    }
+
+    class VariableWrapper {
+        __getitem__(key)
+        __setitem__(key, value)
+    }
+    class EncodedVariable {
+        __getitem__(keys)
+        __setitem__(keys, data)
+        shape
+        dimensions
+        dtype
+    }
+    class ContainedVariable
+    class VariableEncoder {
+        from_var(variable)
+        decode_bytes_to_stringarray(data)
+        encode_strings_as_bytearray(data)
+    }
+
+    class NetCDFDataProxy {
+        __getitem__(keys)
+    }
+    class EncodedNetCDFDataProxy {
+        __getitem__(keys)
+    }
+    class NetCDFWriteProxy {
+        __setitem__(keys, data)
+    }
+    class EncodedNetCDFWriteProxy {
+        __setitem__(keys, data)
+    }
+    class ZarrArray
+
+    CFVariable --> CFDatasetVariable : cf_data
+    CFVariable <|-- CFDataVariable
+    CFVariable <|-- CFCoordinateVariable
+    CFVariable <|-- CFLabelVariable
+    CFDatasetVariable <|.. NetCDFDatasetVariable : implements
+    CFDatasetVariable <|.. ZarrDatasetVariable : implements
+
+    NetCDFDatasetVariable --> VariableWrapper : _variable when plain
+    NetCDFDatasetVariable --> EncodedVariable : _variable when encoded
+    VariableWrapper <|-- EncodedVariable : subclass
+    VariableWrapper --> ContainedVariable : _contained_instance
+    EncodedVariable ..> VariableEncoder : indexed decode / assignment encode
+
+    NetCDFDatasetVariable ..> NetCDFDataProxy : large plain reads
+    NetCDFDatasetVariable ..> EncodedNetCDFDataProxy : large encoded reads
+    NetCDFDataProxy <|-- EncodedNetCDFDataProxy : subclass
+    EncodedNetCDFDataProxy ..> VariableEncoder : chunk decode
+
+    NetCDFDatasetVariable ..> EncodedNetCDFWriteProxy : write_handle
+    NetCDFWriteProxy <|-- EncodedNetCDFWriteProxy : subclass
+    EncodedNetCDFWriteProxy ..> VariableEncoder : chunk encode
+
+    ZarrDatasetVariable --> ZarrArray : _array
+```
+
+The next diagram follows the NetCDF read methods. Direct indexing and small
+file reads use the variable wrapper; large reads use a proxy; ncdata's
+`read_data` shortcut reads `_data_array` directly.
+
+```mermaid
+sequenceDiagram
+    participant C as CFVariable or CF loader
+    participant N as NetCDFDatasetVariable
+    participant EV as EncodedVariable
+    participant VW as VariableWrapper
+    participant V as netCDF4.Variable or ncdata variable
+    participant E as VariableEncoder
+    participant P as NetCDFDataProxy
+    participant EP as EncodedNetCDFDataProxy
+    participant D as Dask
+
+    alt Direct index or small file-backed read
+        alt Direct CFVariable indexing
+            C->>N: __getitem__(keys)
+        else Small read through CF loader
+            C->>N: read_data(policy)
+            N->>N: self[:] calls __getitem__
+        end
+        alt EncodedVariable wrapper
+            N->>EV: __getitem__(keys)
+            EV->>VW: super().__getitem__(keys)
+        else Plain VariableWrapper
+            N->>VW: __getitem__(keys)
+        end
+        alt Contained variable has _data_array
+            VW->>V: __getitem__ without Iris outer lock
+        else File-backed variable
+            VW->>V: __getitem__ through global-lock wrapper
+        end
+        V-->>VW: bytes or values
+        alt EncodedVariable wrapper
+            VW-->>EV: indexed data
+            EV->>E: from_var + decode_bytes_to_stringarray
+            E-->>EV: Unicode data
+            EV-->>N: decoded data
+        else Plain VariableWrapper
+            VW-->>N: data
+        end
+        N-->>C: data
+    else Large file-backed read
+        C->>N: read_data(policy)
+        alt EncodedVariable wrapper
+            N->>EP: create proxy
+            N-->>C: Dask array backed by proxy
+            D->>EP: __getitem__(chunk)
+            EP->>P: super().__getitem__(chunk)
+            P->>V: reopen, read bytes, close under global lock
+            V-->>P: bytes
+            EP->>E: decode_bytes_to_stringarray
+            E-->>D: decoded chunk
+        else Plain VariableWrapper
+            N->>P: create proxy
+            N-->>C: Dask array backed by proxy
+            D->>P: __getitem__(chunk)
+            P->>V: reopen, read, close under global lock
+            V-->>D: data chunk
+        end
+    else ncdata read_data shortcut
+        C->>N: read_data(policy)
+        N->>V: return attached _data_array
+        opt Attached array has byte dtype S
+            N->>E: from_var + decode_bytes_to_stringarray
+            E-->>N: decoded array, possibly lazy
+        end
+        N-->>C: attached array
+    end
+```
+
+The third diagram shows the paired write routes. The ncdata saver shortcut
+encodes and assigns `_data_array` itself; it does not use either variable
+`__setitem__` method.
+
+```mermaid
+sequenceDiagram
+    participant S as NetCDF saver
+    participant N as NetCDFDatasetVariable
+    participant EV as EncodedVariable
+    participant VW as VariableWrapper
+    participant V as netCDF4.Variable
+    participant E as VariableEncoder
+    participant EWP as EncodedNetCDFWriteProxy
+    participant WP as NetCDFWriteProxy
+    participant X as ncdata variable
+
+    alt Direct indexed write
+        S->>N: __setitem__(keys, values)
+        alt EncodedVariable wrapper
+            N->>EV: __setitem__(keys, values)
+            EV->>E: from_var + encode_strings_as_bytearray
+            E-->>EV: byte data
+            EV->>VW: super().__setitem__(keys, byte data)
+        else Plain VariableWrapper
+            N->>VW: __setitem__(keys, values)
+        end
+        VW->>V: __setitem__ under global lock
+    else Deferred or chunked write
+        S->>N: write_handle()
+        N-->>S: EncodedNetCDFWriteProxy
+        S->>EWP: __setitem__(chunk)
+        EWP->>E: encode_strings_as_bytearray
+        EWP->>WP: super().__setitem__(chunk, byte data)
+        WP->>V: reopen and write under file and global locks
+    else ncdata emulated save shortcut
+        S->>S: _backend_write(cf_var, data)
+        S->>E: encode Unicode when needed
+        S->>X: assign encoded data to _data_array
+    end
+```
+
 ## How Data Is Fetched
 
 Most cube data, auxiliary-coordinate points and bounds, cell measures, and
