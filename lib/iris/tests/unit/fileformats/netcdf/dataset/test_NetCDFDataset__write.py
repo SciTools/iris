@@ -217,6 +217,37 @@ class TestAttributeWrites:
         assert variable.attributes["valid_min"] == np.float32(-3.5)
         assert _dataset._bytes_if_ascii(3) == 3
 
+    def test_scalar_and_one_dimensional_attributes_save(self, grid, path):
+        variable = grid.create_variable("air", np.dtype("f4"), ("y", "x"))
+        variable.attributes["flag"] = np.int32(1)
+        variable.attributes["units"] = "K"
+        variable.attributes["valid_range"] = np.array([-1.0, 2.0], dtype="f4")
+        grid.close()
+
+        with _dataset.NetCDFDataset(path) as reader:
+            var = reader.variables["air"]
+            assert var.attributes["flag"] == np.int32(1)
+            assert var.attributes["units"] == "K"
+            np.testing.assert_array_equal(
+                var.attributes["valid_range"], [-1.0, 2.0]
+            )
+
+    def test_two_dimensional_attribute_raises_with_names(self, grid):
+        variable = grid.create_variable("air", np.dtype("f4"), ("y", "x"))
+        bad = np.arange(4, dtype="i4").reshape(2, 2)
+        with pytest.raises(TypeError, match="my_matrix.*air.*one-dimensional"):
+            variable.attributes["my_matrix"] = bad
+
+    def test_structured_attribute_raises_with_names(self, grid):
+        variable = grid.create_variable("air", np.dtype("f4"), ("y", "x"))
+        with pytest.raises(TypeError, match="stac_discovery.*air"):
+            variable.attributes["stac_discovery"] = {"id": "abc"}
+
+    def test_global_two_dimensional_attribute_names_global(self, writer):
+        bad = np.arange(4, dtype="i4").reshape(2, 2)
+        with pytest.raises(TypeError, match="my_matrix.*global"):
+            writer.attributes["my_matrix"] = bad
+
 
 class TestNonAsciiAttributes:
     """The coercion's except branch, which is the common one for real-world

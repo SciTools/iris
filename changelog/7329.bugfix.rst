@@ -1,0 +1,4 @@
+Saving to netCDF now checks attribute values before writing. A scalar, string,
+or one-dimensional array is accepted; a multi-dimensional array or other value
+netCDF cannot store raises :exc:`TypeError` naming the attribute and variable.
+(:issue:`7329`)

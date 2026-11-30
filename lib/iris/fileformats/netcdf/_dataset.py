@@ -85,12 +85,77 @@ def _bytes_if_ascii(value):
     return value
 
 
+def _netcdf_attribute_variable_name(target) -> str:
+    """Return the netCDF variable name behind ``target``, or ``global``."""
+    name = getattr(target, "name", None)
+    if isinstance(name, str):
+        return name
+    return "global"
+
+
+def _validate_netcdf_attribute_value(
+    attr_name: str, value: Any, variable_name: str
+) -> None:
+    """Raise if ``value`` cannot be stored as a netCDF attribute.
+
+    netCDF attributes may only be a scalar, a string, or a one-dimensional
+    array. Anything else is refused here, before netCDF4's ``setncattr``.
+    """
+    if isinstance(value, (str, bytes)):
+        return
+
+    if isinstance(value, np.generic):
+        return
+
+    if isinstance(value, (bool, int, float)):
+        return
+
+    if isinstance(value, np.ndarray):
+        if value.ndim > 1:
+            message = (
+                f"Cannot save attribute {attr_name!r} on variable "
+                f"{variable_name!r}: netCDF attributes must be a scalar, a "
+                f"string, or a one-dimensional array; got a {value.ndim}"
+                "-dimensional array."
+            )
+            raise TypeError(message)
+        return
+
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            if isinstance(item, (list, tuple, dict, np.ndarray)):
+                message = (
+                    f"Cannot save attribute {attr_name!r} on variable "
+                    f"{variable_name!r}: netCDF attributes must be a scalar, "
+                    "a string, or a one-dimensional array; nested or "
+                    "multi-dimensional sequences are not storable."
+                )
+                raise TypeError(message)
+            if not isinstance(item, (str, bytes, bool, int, float, np.generic)):
+                message = (
+                    f"Cannot save attribute {attr_name!r} on variable "
+                    f"{variable_name!r}: netCDF attributes must be a scalar, "
+                    "a string, or a one-dimensional array; a value of type "
+                    f"{type(item).__name__} has no storable form."
+                )
+                raise TypeError(message)
+        return
+
+    message = (
+        f"Cannot save attribute {attr_name!r} on variable {variable_name!r}: "
+        "netCDF attributes must be a scalar, a string, or a one-dimensional "
+        f"array; a value of type {type(value).__name__} has no storable form."
+    )
+    raise TypeError(message)
+
+
 class _NetCDFAttributes(MutableMapping):
     """A netCDF object's attributes as a mapping: read once, written through."""
 
     def __init__(self, target):
         """Materialise the attributes of ``target``, a netCDF variable or dataset."""
         self._target = target
+        self._variable_name = _netcdf_attribute_variable_name(target)
         self._values: dict[str, Any] = {}
         for name in target.ncattrs():
             try:
@@ -107,6 +172,7 @@ class _NetCDFAttributes(MutableMapping):
 
     def __setitem__(self, key: str, value: Any) -> None:
         """Set ``key``'s value, here and in the netCDF object."""
+        _validate_netcdf_attribute_value(key, value, self._variable_name)
         # Cache the original, not the coerced value: a just-written attribute
         # must read back as str, exactly as one read from a file does.
         self._target.setncattr(key, _bytes_if_ascii(value))

@@ -88,6 +88,36 @@ class Test_attributes:
             assert isinstance(res, np.ndarray)
         ds.close()
 
+    def test_two_dimensional_cube_attribute_raises(self, tmp_path):
+        bad = np.arange(4, dtype="i4").reshape(2, 2)
+        cube = Cube([1.0], var_name="temperature", attributes={"my_matrix": bad})
+        nc_out = tmp_path / "foo.nc"
+        with pytest.raises(TypeError, match="my_matrix.*temperature"):
+            save(cube, nc_out, local_keys=["my_matrix"])
+
+    def test_valid_cube_attributes_still_save(self, tmp_path):
+        cube = Cube(
+            [1.0],
+            var_name="temperature",
+            attributes={
+                "flag": np.int32(1),
+                "note": "ok",
+                "valid_range": np.array([0.0, 1.0]),
+            },
+        )
+        nc_out = tmp_path / "foo.nc"
+        save(
+            cube,
+            nc_out,
+            local_keys=["flag", "note", "valid_range"],
+        )
+        ds = _thread_safe_nc.DatasetWrapper(nc_out)
+        var = ds.variables["temperature"]
+        assert var.getncattr("flag") == 1
+        assert var.getncattr("note") == "ok"
+        np.testing.assert_array_equal(var.getncattr("valid_range"), [0.0, 1.0])
+        ds.close()
+
     def test_no_special_attribute_clash(self, tmp_path):
         # Ensure that saving multiple cubes with netCDF4 protected attributes
         # works as expected.
