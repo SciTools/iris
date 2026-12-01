@@ -52,9 +52,18 @@ def test_lazy_bounds_with_shared_lock_do_not_deadlock(tmp_path):
         with xr.open_dataset(path, chunks={}) as dataset:
             cubes = ncdata.iris_xarray.cubes_from_xarray(dataset)
 
-        assert len(cubes) == 1
-        assert cubes[0].name() == "tas"
-        assert cubes[0].coord("lat").has_bounds()
+            assert len(cubes) == 1
+            cube = cubes[0]
+            assert cube.name() == "tas"
+            assert cube.has_lazy_data()
+
+            latitude = cube.coord("lat")
+            np.testing.assert_array_equal(latitude.points, [1.0, 2.0, 3.0])
+            np.testing.assert_array_equal(
+                latitude.bounds,
+                [[0.5, 1.5], [1.5, 2.5], [2.5, 3.5]],
+            )
+            np.testing.assert_array_equal(cube.data, np.arange(3.0))
         """
     )
     env = os.environ.copy()
