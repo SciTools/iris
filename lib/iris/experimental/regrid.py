@@ -81,8 +81,10 @@ def regrid_area_weighted_rectilinear_src_and_grid(src_cube, grid_cube, mdtol=0):
         Tolerance of missing data. A target cell is masked if the fraction of
         its area covered by masked source cells is greater than or equal to
         mdtol. Values below 1e-8 are treated as 1e-8 to allow for numerical
-        imprecision. With mdtol=1, a cell is masked if all its overlapping
-        source cells are masked. Defaults to 0.
+        imprecision. With mdtol=0, a cell is unmasked only when all or almost
+        all of its area is covered by unmasked source cells. With mdtol=1, a
+        cell is masked if all its overlapping source cells are masked.
+        Defaults to 0.
 
     Returns
     -------
