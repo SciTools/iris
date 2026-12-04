@@ -34,6 +34,9 @@ class CubeRepresentation:
   }}
   table.iris {{
       white-space: pre;
+      width: max-content;
+      max-width: 100%;
+      table-layout: auto;
       border: 1px solid;
       border-color: #9c9c9c;
       font-family: monaco, monospace;
@@ -45,7 +48,6 @@ class CubeRepresentation:
       border-color: #9c9c9c;
       font-size: 1.05em;
       min-width: 50px;
-      max-width: 125px;
   }}
   tr.iris :first-child {{
       border-right: 1px solid #9c9c9c !important;
@@ -56,8 +58,9 @@ class CubeRepresentation:
       font-weight: bold;
   }}
   .iris-word-cell {{
-      text-align: left !important;
-      white-space: pre;
+      text-align: center !important;
+      white-space: pre-wrap;
+      word-break: break-word;
   }}
   .iris-subheading-cell {{
       padding-left: 2em !important;
