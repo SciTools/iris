@@ -646,3 +646,17 @@ class Test_repr_html:
         assert included in self.result
         not_included = "Auxiliary coordinates"
         assert not_included not in self.result
+
+
+def test_repr_html_table_fits_content():
+    """Table sized to its content, text centred, not cut off.
+
+    Long cell text was cut off by the 125px header cap and
+    non-wrapping cells. See issue 6488.
+    """
+    cube = Cube(np.zeros((2, 3)), long_name="test")
+    result = CubeRepresentation(cube).repr_html()
+    assert "width: max-content" in result
+    assert "max-width: 125px" not in result
+    assert "text-align: center" in result
+    assert "white-space: pre-wrap" in result
