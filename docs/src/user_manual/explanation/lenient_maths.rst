@@ -287,10 +287,15 @@ resultant :class:`~iris.cube.Cube`,
 - clear the ``standard_name``, ``long_name`` and ``var_name``, defaulting the
   :meth:`~iris.common.mixin.CFVariableMixin.name` to ``unknown``,
 - clear the :attr:`~iris.cube.Cube.cell_methods`,
-- clear the :meth:`~iris.cube.Cube.cell_measures`,
-- clear the :meth:`~iris.cube.Cube.ancillary_variables`,
 - clear the ``STASH`` key from the :attr:`~iris.cube.Cube.attributes` dictionary,
 - assign the appropriate :attr:`~iris.common.mixin.CFVariableMixin.units`
+
+The :meth:`~iris.cube.Cube.cell_measures` and
+:meth:`~iris.cube.Cube.ancillary_variables` of a :class:`~iris.cube.Cube` are
+kept when it is combined with a number, an array or a coordinate, and by
+single :class:`~iris.cube.Cube` operations such as :func:`iris.analysis.maths.log`.
+The result of an operation between two :class:`~iris.cube.Cube` operands has
+no cell measures or ancillary variables.
 
 
 .. _atmosphere hybrid height parametric vertical coordinate: https://cfconventions.org/Data/cf-conventions/cf-conventions-1.8/cf-conventions.html#atmosphere-hybrid-height-coordinate
