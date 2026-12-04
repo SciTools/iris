@@ -122,6 +122,16 @@ class VariableWrapper(ThreadSafeWrapper_With_AutoChartostring):
     CONTAINED_CLASS = netCDF4.Variable
     _DUCKTYPE_CHECK_PROPERTIES = ["dimensions", "dtype"]
 
+    def __getitem__(self, item):
+        contained_instance = self._contained_instance
+        if hasattr(contained_instance, "_data_array"):
+            # ncdata may compute a lazy array here; its backend needs the shared lock.
+            # See https://github.com/SciTools/iris/issues/7369.
+            result = contained_instance.__getitem__(item)
+        else:
+            result = super().__getitem__(item)
+        return result
+
     def setncattr(self, *args, **kwargs) -> None:
         """Call netCDF4.Variable.setncattr within _GLOBAL_NETCDF4_LOCK.
 
