@@ -1,0 +1,2 @@
+:user:`go165` fixed lazy PP indexing so that combining fields preserves missing
+values in grouped statistics. (:issue:`6464`)
