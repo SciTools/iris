@@ -13,7 +13,9 @@ ci:
 # Alphabetised, for lack of a better order.
 files: |
     (?x)(
+        AGENTS\.md|
         .github\/workflows\/.*|
+        .hooks\/.+\.py|
         benchmarks\/.+\.py|
         docs\/.+\.py|
         lib\/.+\.py|
@@ -25,6 +27,48 @@ files: |
 minimum_pre_commit_version: 1.21.0
 
 repos:
+-   repo: local
+    hooks:
+    -   id: check-netcdf4-imports
+        name: Check netCDF4 imports are via _thread_safe_nc
+        language: python
+        entry: python .hooks/check_netcdf4_imports.py
+        types: [python]
+    -   id: check-license-headers
+        name: Check license headers
+        language: python
+        entry: python .hooks/check_license_headers.py
+        types: [python]
+    -   id: check-categorised-warnings
+        name: Check warnings are categorised
+        language: python
+        entry: python .hooks/check_categorised_warnings.py
+        types: [python]
+    -   id: check-docs-page-metadata
+        name: Check docs page metadata
+        language: python
+        entry: python .hooks/check_docs_page_metadata.py
+        # Every file a documentation page is built from is walked on every
+        #  run: it takes milliseconds, and it catches pages broken by a change
+        #  made elsewhere, such as a rename.  Passing filenames would also
+        #  require admitting .rst to the global `files` list above, which would
+        #  newly expose every page to the formatting hooks.
+        pass_filenames: false
+        always_run: true
+    -   id: check-python-versions
+        name: Check Python version consistency
+        language: python
+        entry: python .hooks/check_python_versions.py
+        additional_dependencies: [packaging]
+        files: |
+            (?x)(
+                pyproject\.toml|
+                noxfile\.py|
+                \.github/workflows/(ci-tests|ci-wheels)\.yml|
+                benchmarks/bm_runner\.py|
+                requirements/py\d+\.yml
+            )
+
 
 # Hook for pre-commit's  built-in checks
 -   repo: https://github.com/pre-commit/pre-commit-hooks
@@ -65,14 +109,14 @@ repos:
         types: [file, rst]
 
 -   repo: https://github.com/codespell-project/codespell
-    rev: "v2.4.2"
+    rev: "v2.4.3"
     hooks:
     -   id: codespell
         types_or: [asciidoc, python, markdown, rst]
         additional_dependencies: [tomli]
 
 -   repo: https://github.com/pre-commit/mirrors-mypy
-    rev: 'v2.1.0'
+    rev: 'v2.3.1'
     hooks:
     -   id: mypy
         additional_dependencies:
@@ -87,7 +131,7 @@ repos:
         types: [file, python]
 
 -   repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: "v0.15.20"
+    rev: "v0.16.6"
     hooks:
     -   id: ruff-check
         types: [file, python]
@@ -102,7 +146,7 @@ repos:
         types: [file, python]
 
 -   repo: https://github.com/scientific-python/cookie
-    rev: 2026.06.18
+    rev: 2026.08.14
     hooks:
     - id: sp-repo-review
       additional_dependencies: ["repo-review[cli]"]
@@ -110,11 +154,11 @@ repos:
 
 -   repo: https://github.com/abravalheri/validate-pyproject
     # More exhaustive than Ruff RUF200.
-    rev: "v0.25"
+    rev: "0.26"
     hooks:
     - id: validate-pyproject
 
 -   repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: v1.26.1
+    rev: v1.30.0
     hooks:
       - id: zizmor
