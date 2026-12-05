@@ -12,11 +12,10 @@
 
 from contextlib import contextmanager
 from dataclasses import dataclass
-import itertools
 from pathlib import Path
 import threading
 from traceback import TracebackException
-from typing import Any, Iterable, Type
+from typing import Any, Type
 import warnings
 
 from iris.common import CFVariableMixin
@@ -76,18 +75,7 @@ def _generate_cubes(uris, callback, constraints):
     import iris.io
 
     """Return a generator of cubes given the URIs and a callback."""
-    if (
-        isinstance(uris, str)
-        or hasattr(uris, "fromcdl")
-        or not isinstance(uris, Iterable)
-    ):
-        # Make a string, Dataset, or other single item, into an iterable.
-        uris = [uris]
-
-    # Group collections of uris by their iris handler
-    # Create list of tuples relating schemes to part names
-    uri_tuples = sorted(iris.io._categorise_uri(uri) for uri in uris)
-    for category, groups in itertools.groupby(uri_tuples, key=lambda x: x[0]):
+    for category, groups in iris.io._group_uris_by_category(uris):
         # Call each scheme handler with the appropriate URIs
         if category == "file":
             part_names = [part for _cat, _scheme, part in groups]
