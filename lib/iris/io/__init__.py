@@ -13,7 +13,9 @@
 
 import collections
 from collections import OrderedDict
+from collections.abc import Iterable
 import glob
+from itertools import groupby
 import pathlib
 import re
 from urllib.parse import urlsplit
@@ -220,6 +222,37 @@ def _categorise_uri(uri) -> tuple[str, str, str]:
     if fragment:
         part = f"{part}#{fragment}"
     return category, scheme, part
+
+
+def _group_uris_by_category(
+    uris: object,
+) -> list[tuple[str, list[tuple[str, str, object]]]]:
+    """Return decoded URI tuples grouped by loading category.
+
+    Parameters
+    ----------
+    uris : object
+        A single URI input or an iterable of URI inputs.
+
+    Returns
+    -------
+    list
+        ``(category, URI tuples)`` pairs in category sort order.
+    """
+    if (
+        isinstance(uris, str)
+        or hasattr(uris, "fromcdl")
+        or not isinstance(uris, Iterable)
+    ):
+        uri_items = [uris]
+    else:
+        uri_items = uris
+
+    uri_tuples = sorted(_categorise_uri(uri) for uri in uri_items)
+    return [
+        (category, list(groups))
+        for category, groups in groupby(uri_tuples, key=lambda item: item[0])
+    ]
 
 
 def expand_filespecs(file_specs, files_expected=True):
