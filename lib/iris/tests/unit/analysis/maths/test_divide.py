@@ -14,7 +14,6 @@ from iris.cube import Cube
 from iris.tests import _shared_utils
 from iris.tests.unit.analysis.maths import (
     CubeArithmeticBroadcastingTestMixin,
-    CubeArithmeticCoordsTest,
     CubeArithmeticMaskingTestMixin,
 )
 
@@ -68,15 +67,15 @@ class TestMasking(CubeArithmeticMaskingTestMixin):
         _shared_utils.assert_masked_array_equal(com, res, strict=True)
 
 
-class TestCoordMatch(CubeArithmeticCoordsTest):
-    def test_no_match(self):
-        cube1, cube2 = self.setup_non_matching()
+class TestCoordMatch:
+    def test_no_match(self, non_matching_cubes):
+        cube1, cube2 = non_matching_cubes
         expected = "Insufficient matching coordinate metadata to resolve cubes"
         with pytest.raises(ValueError, match=expected):
             divide(cube1, cube2)
 
-    def test_reversed_points(self):
-        cube1, cube2 = self.setup_reversed()
+    def test_reversed_points(self, reversed_cubes):
+        cube1, cube2 = reversed_cubes
         expected = "Coordinate '.*' has different points"
         with pytest.raises(ValueError, match=expected):
             divide(cube1, cube2)
