@@ -239,6 +239,7 @@ def _group_uris_by_category(
     list
         ``(category, URI tuples)`` pairs in category sort order.
     """
+    uri_items: Iterable[object]
     if (
         isinstance(uris, str)
         or hasattr(uris, "fromcdl")
