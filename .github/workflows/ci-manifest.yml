@@ -26,4 +26,4 @@ permissions: {}
 jobs:
   manifest:
     name: "check-manifest"
-    uses: scitools/workflows/.github/workflows/ci-manifest.yml@a58dd8ad33130bf978f7ee513116c171e009efdc
+    uses: scitools/workflows/.github/workflows/ci-manifest.yml@ec948fd7361758307b541163075d4ffb0bd53869
