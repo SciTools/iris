@@ -1,0 +1,422 @@
+# Copyright Iris contributors
+#
+# This file is part of Iris and is released under the BSD license.
+# See LICENSE in the root of the repository for full licensing details.
+"""Test function :func:`iris.util.convert_strings`."""
+
+import dask.array as da
+import numpy as np
+import numpy.ma as ma
+import pytest
+
+from iris._lazy_data import is_lazy_data
+from iris.aux_factory import HybridHeightFactory
+from iris.coords import AncillaryVariable, AuxCoord, CellMeasure, DimCoord
+from iris.cube import Cube, CubeList
+from iris.util import convert_strings
+
+STRING_KINDS = ["U", "O", "T"]
+
+
+def _strings(kind, values):
+    """Build a string array of the given dtype kind from nested lists."""
+    array = np.array(values, dtype="U3")
+    if kind == "U":
+        return array
+    if kind == "O":
+        return array.astype(object)
+    return array.astype(np.dtypes.StringDType())
+
+
+def make_cube(kind="U"):
+    """A cube with string data, an aux coord, a cell measure and an ancillary."""
+    cube = Cube(_strings(kind, [["a", "b", "c"], ["d", "e", "f"]]), long_name="labels")
+    cube.add_dim_coord(DimCoord([0, 1], long_name="time"), 0)
+    cube.add_aux_coord(AuxCoord(_strings(kind, ["p", "q", "r"]), long_name="name"), 1)
+    cube.add_cell_measure(
+        CellMeasure(
+            _strings(kind, [["x", "y", "z"], ["u", "v", "w"]]),
+            measure="area",
+            long_name="cm",
+        ),
+        (0, 1),
+    )
+    cube.add_ancillary_variable(
+        AncillaryVariable(
+            _strings(kind, [["1", "2", "3"], ["4", "5", "6"]]), long_name="anc"
+        ),
+        (0, 1),
+    )
+    return cube
+
+
+def make_mixed_cube():
+    """A cube where only the aux coord holds strings."""
+    cube = Cube(np.arange(6.0).reshape(2, 3), long_name="values")
+    cube.add_dim_coord(DimCoord([0, 1], long_name="time"), 0)
+    cube.add_aux_coord(AuxCoord(np.array(["p", "q", "r"]), long_name="name"), 1)
+    cube.add_cell_measure(
+        CellMeasure(np.arange(6.0).reshape(2, 3), measure="area"), (0, 1)
+    )
+    cube.add_ancillary_variable(AncillaryVariable(np.arange(6).reshape(2, 3)), (0, 1))
+    return cube
+
+
+def make_factory_cube(string_orography):
+    """A hybrid-height cube, with optionally string-valued orography."""
+    cube = Cube(np.zeros((2, 3, 4)), long_name="air_temperature")
+    delta = AuxCoord(np.array([10.0, 20.0]), long_name="level_height", units="m")
+    sigma = AuxCoord(np.array([0.1, 0.2]), long_name="sigma", units="1")
+    if string_orography:
+        orog_points = np.full((3, 4), "100", dtype="U3")
+    else:
+        orog_points = np.full((3, 4), 100.0)
+    orography = AuxCoord(orog_points, long_name="surface_altitude", units="m")
+    cube.add_aux_coord(delta, 0)
+    cube.add_aux_coord(sigma, 0)
+    cube.add_aux_coord(orography, (1, 2))
+    cube.add_aux_factory(
+        HybridHeightFactory(delta=delta, sigma=sigma, orography=orography)
+    )
+    return cube
+
+
+def _components(cube):
+    """All stored components of a cube, as a tuple."""
+    return (
+        *cube.dim_coords,
+        *cube.aux_coords,
+        *cube.cell_measures(),
+        *cube.ancillary_variables(),
+    )
+
+
+class TestDtypeConversion:
+    @pytest.mark.parametrize("kind", STRING_KINDS)
+    @pytest.mark.parametrize("as_type", ["U5", "T", object])
+    def test_cube_and_components_cast(self, kind, as_type):
+        cube = make_cube(kind)
+        result = convert_strings(cube, as_type)
+
+        expected = np.dtype(as_type)
+        assert result.dtype == expected
+        assert result.aux_coords[0].dtype == expected
+        assert result.cell_measures()[0].dtype == expected
+        assert result.ancillary_variables()[0].dtype == expected
+
+    @pytest.mark.parametrize("kind", STRING_KINDS)
+    def test_standalone_components_cast(self, kind):
+        coord = AuxCoord(_strings(kind, ["p", "q"]), long_name="name")
+        measure = CellMeasure(_strings(kind, ["x", "y"]), measure="area")
+        variable = AncillaryVariable(_strings(kind, ["1", "2"]))
+
+        for component in (coord, measure, variable):
+            result = convert_strings(component, "U5")
+            assert result is not component
+            assert result.dtype == np.dtype("U5")
+            assert component.dtype.kind == np.dtype(kind).kind
+
+    def test_truncating_cast_follows_numpy(self):
+        cube = Cube(np.array(["abc", "de"]))
+        result = convert_strings(cube, "U2")
+        assert result.data.tolist() == ["ab", "de"]
+
+    def test_as_type_none_keeps_dtype(self):
+        cube = make_cube("U")
+        result = convert_strings(cube)
+        assert result is cube
+
+    @pytest.mark.parametrize("as_type", ["f8", "i4", "M8[s]"])
+    def test_non_string_as_type_rejected(self, as_type):
+        with pytest.raises(ValueError, match="string dtype"):
+            convert_strings(make_cube("U"), as_type)
+
+    def test_numeric_only_cube_returns_same_object(self):
+        cube = make_mixed_cube()
+        cube.remove_coord("name")
+        assert convert_strings(cube, "U5") is cube
+
+    def test_numeric_standalone_returns_same_object(self):
+        coord = DimCoord([0, 1, 2], long_name="time")
+        measure = CellMeasure(np.arange(3.0), measure="area")
+        variable = AncillaryVariable(np.arange(3))
+        for component in (coord, measure, variable):
+            assert convert_strings(component, "U5") is component
+
+    def test_lazy_cast_stays_lazy(self):
+        cube = make_cube("U")
+        cube.data = da.from_array(cube.data, chunks=2)
+        result = convert_strings(cube, "U5")
+        assert is_lazy_data(result.core_data())
+        assert result.dtype == np.dtype("U5")
+        assert result.data.tolist() == [["a", "b", "c"], ["d", "e", "f"]]
+
+
+class TestFillMasked:
+    @pytest.mark.parametrize("kind", STRING_KINDS)
+    def test_masked_elements_filled(self, kind):
+        data = ma.masked_array(_strings(kind, ["a", "b"]), mask=[False, True])
+        cube = Cube(data)
+        result = convert_strings(cube, fill_masked="?")
+        assert not isinstance(result.core_data(), ma.MaskedArray)
+        assert result.data.tolist() == ["a", "?"]
+
+    def test_fill_applies_after_cast(self):
+        data = ma.masked_array(_strings("O", ["a", "b"]), mask=[True, False])
+        result = convert_strings(Cube(data), "U5", fill_masked="?")
+        assert result.dtype == np.dtype("U5")
+        assert result.data.tolist() == ["?", "b"]
+
+    def test_lazy_masked_filled_lazily(self):
+        data = ma.masked_array(np.array(["a", "b"]), mask=[True, False])
+        cube = Cube(da.from_array(data, chunks=1))
+        result = convert_strings(cube, fill_masked="?")
+        assert is_lazy_data(result.core_data())
+        assert not ma.isMaskedArray(result.data)
+        assert result.data.tolist() == ["?", "b"]
+
+    def test_fill_too_long_for_as_type(self):
+        cube = make_cube("O")
+        with pytest.raises(ValueError, match="too long"):
+            convert_strings(cube, "U2", fill_masked="abc")
+
+    def test_fill_too_long_for_lazy_fixed_width(self):
+        data = da.from_array(np.array(["a", "b"]), chunks=1)
+        with pytest.raises(ValueError, match="too long"):
+            convert_strings(Cube(data), "U2", fill_masked="abc")
+
+    def test_fill_too_long_for_existing_fixed_width(self):
+        cube = make_cube("U")
+        with pytest.raises(ValueError, match="too long"):
+            convert_strings(cube, fill_masked="abcd")
+
+    def test_unmasked_string_array_unchanged(self):
+        cube = make_cube("U")
+        assert convert_strings(cube, fill_masked="?") is cube
+
+    def test_masked_non_string_not_filled(self):
+        data = ma.masked_array(np.arange(3), mask=[True, False, False])
+        cube = Cube(data)
+        result = convert_strings(cube, "U5", fill_masked="?")
+        assert result is cube
+        assert ma.isMaskedArray(result.core_data())
+
+    def test_nul_fill_kept_by_object_and_stringdtype(self):
+        for kind in ("O", "T"):
+            data = ma.masked_array(_strings(kind, ["a", "b"]), mask=[True, False])
+            result = convert_strings(Cube(data), fill_masked="\0")
+            assert result.data.tolist() == ["\0", "b"]
+
+    def test_nul_fill_lost_in_fixed_width(self):
+        # NumPy strips trailing NULs from fixed-width 'U' values on readback.
+        data = ma.masked_array(_strings("U", ["a", "b"]), mask=[True, False])
+        result = convert_strings(Cube(data), "U3", fill_masked="\0")
+        assert result.data.tolist() == ["", "b"]
+
+
+class TestOutOfPlaceCopying:
+    def test_unchanged_cube_returned_by_identity(self):
+        cube = make_cube("U")
+        assert convert_strings(cube, "U3") is cube
+
+    def test_only_modified_components_copied(self):
+        cube = make_mixed_cube()
+        result = convert_strings(cube, "U3")
+
+        assert result is not cube
+        assert result.aux_coords[0] is not cube.aux_coords[0]
+        assert result.dim_coords[0] is cube.dim_coords[0]
+        assert result.cell_measures()[0] is cube.cell_measures()[0]
+        assert result.ancillary_variables()[0] is cube.ancillary_variables()[0]
+        assert result.core_data() is cube.core_data()
+
+    def test_input_cube_unchanged(self):
+        cube = make_mixed_cube()
+        before = cube.aux_coords[0]
+        convert_strings(cube, "U3")
+        assert cube.aux_coords[0] is before
+        assert cube.aux_coords[0].dtype == np.dtype("U1")
+
+    def test_metadata_copied(self):
+        cube = make_mixed_cube()
+        result = convert_strings(cube, "U3")
+        assert result.metadata == cube.metadata
+        assert result.metadata is not cube.metadata
+
+    def test_bounds_kept_on_modified_coord(self):
+        cube = make_mixed_cube()
+        coord = AuxCoord(
+            np.array(["p", "q", "r"]),
+            bounds=np.array([["a", "b"], ["c", "d"], ["e", "f"]]),
+            long_name="bounded",
+        )
+        cube.remove_coord("name")
+        cube.add_aux_coord(coord, 1)
+        result = convert_strings(cube, "U3")
+        new_coord = result.coord("bounded")
+        assert new_coord is not coord
+        assert new_coord.bounds.tolist() == coord.bounds.tolist()
+        assert new_coord.dtype == np.dtype("U3")
+
+    def test_standalone_modified_and_unchanged(self):
+        coord = AuxCoord(np.array(["p"]), long_name="name")
+        result = convert_strings(coord, "U5")
+        assert result is not coord
+        assert result.dtype == np.dtype("U5")
+        assert coord.dtype == np.dtype("U1")
+
+        numeric = DimCoord([0, 1], long_name="time")
+        assert convert_strings(numeric, "U5") is numeric
+
+    def test_shared_component_not_changed_in_other_cube(self):
+        shared = AuxCoord(np.array(["p", "q", "r"]), long_name="shared")
+        first = make_mixed_cube()
+        second = make_mixed_cube()
+        first.remove_coord("name")
+        second.remove_coord("name")
+        first.add_aux_coord(shared, 1)
+        second.add_aux_coord(shared, 1)
+
+        result = convert_strings(first, "U3")
+        assert second.coord("shared") is shared
+        assert shared.dtype == np.dtype("U1")
+        assert result.coord("shared") is not shared
+
+    def test_factory_dependencies_remapped(self):
+        cube = make_factory_cube(string_orography=True)
+        orography = cube.coord("surface_altitude")
+
+        result = convert_strings(cube, "U20")
+        new_orography = result.coord("surface_altitude")
+
+        assert new_orography is not orography
+        factory = result.aux_factories[0]
+        assert factory.dependencies["orography"] is new_orography
+        assert cube.aux_factories[0].dependencies["orography"] is orography
+
+    def test_factory_unchanged_dependencies_shared(self):
+        cube = make_factory_cube(string_orography=False)
+        cube.add_aux_coord(AuxCoord(np.array(["x", "y"]), long_name="label"), 0)
+
+        result = convert_strings(cube, "U5")
+        factory = result.aux_factories[0]
+        assert result.coord("label").dtype == np.dtype("U5")
+        for name, coord in cube.aux_factories[0].dependencies.items():
+            assert factory.dependencies[name] is coord
+
+    def test_cubelist_returns_cubelist(self):
+        cubes = CubeList([make_mixed_cube(), make_cube("U")])
+        result = convert_strings(cubes, "U3")
+        assert isinstance(result, CubeList)
+        assert result[1] is cubes[1]
+        assert result[0] is not cubes[0]
+
+
+class TestInPlace:
+    def test_cube_modified_in_place(self):
+        cube = make_cube("U")
+        coord = cube.aux_coords[0]
+        result = convert_strings(cube, "T", in_place=True)
+
+        assert result is cube
+        assert cube.dtype == np.dtype("T")
+        assert cube.aux_coords[0] is coord
+        assert coord.dtype == np.dtype("T")
+
+    def test_no_new_objects_created(self):
+        cube = make_mixed_cube()
+        before = (cube, *_components(cube), cube.core_data())
+        result = convert_strings(cube, "U3", in_place=True)
+
+        assert result is cube
+        assert all(a is b for a, b in zip(before[:-1], (cube, *_components(cube))))
+        # Only the aux coord changed, so the data array is untouched.
+        assert cube.core_data() is before[-1]
+
+    def test_unchanged_components_not_touched(self):
+        cube = make_mixed_cube()
+        measure = cube.cell_measures()[0]
+        variable = cube.ancillary_variables()[0]
+        dim = cube.dim_coords[0]
+        convert_strings(cube, "U3", in_place=True)
+        assert cube.cell_measures()[0] is measure
+        assert cube.ancillary_variables()[0] is variable
+        assert cube.dim_coords[0] is dim
+
+    def test_standalone_modified_in_place(self):
+        coord = AuxCoord(np.array(["p"]), long_name="name")
+        result = convert_strings(coord, "U5", in_place=True)
+        assert result is coord
+        assert coord.dtype == np.dtype("U5")
+
+    def test_standalone_cell_measure_and_ancillary_in_place(self):
+        measure = CellMeasure(np.array(["x", "y"]), measure="area")
+        variable = AncillaryVariable(np.array(["1", "2"]))
+        for component in (measure, variable):
+            result = convert_strings(component, "T", in_place=True)
+            assert result is component
+            assert component.dtype == np.dtype("T")
+
+    def test_shared_component_visible_in_other_cube(self):
+        shared = AuxCoord(np.array(["p", "q", "r"]), long_name="shared")
+        first = make_mixed_cube()
+        second = make_mixed_cube()
+        first.remove_coord("name")
+        second.remove_coord("name")
+        first.add_aux_coord(shared, 1)
+        second.add_aux_coord(shared, 1)
+
+        convert_strings(first, "U3", in_place=True)
+        assert second.coord("shared") is shared
+        assert second.coord("shared").dtype == np.dtype("U3")
+
+    def test_fill_in_place(self):
+        data = ma.masked_array(_strings("U", ["a", "b"]), mask=[True, False])
+        cube = Cube(data)
+        convert_strings(cube, fill_masked="?", in_place=True)
+        assert not ma.isMaskedArray(cube.core_data())
+        assert cube.data.tolist() == ["?", "b"]
+
+    def test_cubelist_in_place_keeps_membership(self):
+        cubes = CubeList([make_cube("U"), make_cube("O")])
+        result = convert_strings(cubes, "U5", in_place=True)
+        assert isinstance(result, CubeList)
+        assert len(result) == 2
+        assert result[0] is cubes[0]
+        assert result[1] is cubes[1]
+        assert all(cube.dtype == np.dtype("U5") for cube in cubes)
+
+    def test_in_place_no_change_returns_same_objects(self):
+        cube = make_cube("U")
+        coord = cube.aux_coords[0]
+        result = convert_strings(cube, "U3", in_place=True)
+        assert result is cube
+        assert cube.aux_coords[0] is coord
+
+
+class TestIterableInputs:
+    def test_tuple_preserved(self):
+        result = convert_strings((make_cube("U"),), "T")
+        assert isinstance(result, tuple)
+        assert result[0].dtype == np.dtype("T")
+
+    def test_list_preserved(self):
+        result = convert_strings([make_cube("U")], "T")
+        assert type(result) is list
+
+    def test_generator_returns_list(self):
+        result = convert_strings((c for c in [make_cube("U")]), "T")
+        assert type(result) is list
+        assert result[0].dtype == np.dtype("T")
+
+    def test_mixed_iterable_of_components(self):
+        coord = AuxCoord(np.array(["p"]), long_name="name")
+        cube = make_cube("U")
+        result = convert_strings([cube, coord], "T")
+        assert type(result) is list
+        assert result[0].dtype == np.dtype("T")
+        assert result[1].dtype == np.dtype("T")
+
+    def test_unsupported_item_rejected(self):
+        with pytest.raises(TypeError, match="Expected a Cube"):
+            convert_strings(["not an iris object"], "T")
