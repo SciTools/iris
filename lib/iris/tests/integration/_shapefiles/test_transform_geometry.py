@@ -82,8 +82,11 @@ def test_transform_geometry(
     )
     assert isinstance(out_geometry, shapely.geometry.base.BaseGeometry)
     # Projected coordinates differ in the last bits between PROJ/shapely
-    # versions, so compare with a tolerance (in the CRS units, here metres).
-    assert shapely.equals_exact(output_expected_geometry, out_geometry, tolerance=0.01)
+    # versions, so compare with a tolerance of about 1 cm in the cube CRS units.
+    tolerance = 0.01 if input_cube_crs.is_projected else 1e-7
+    assert shapely.equals_exact(
+        output_expected_geometry, out_geometry, tolerance=tolerance
+    )
 
     # Reset PROJ network settings to default state
     if default_pyproj_network:
