@@ -30,12 +30,13 @@ class AreaWeightedRegridder:
         target_grid_cube : :class:`~iris.cube.Cube`
             The :class:`~iris.cube.Cube` providing the target grid.
         mdtol : float, default=1
-            Tolerance of missing data. The value returned in each element of
-            the returned array will be masked if the fraction of masked data
-            exceeds mdtol. mdtol=0 means no missing data is tolerated while
-            mdtol=1 will mean the resulting element will be masked if and only
-            if all the contributing elements of data are masked.
-            Defaults to 1.
+            Tolerance of missing data. A target cell is masked if the fraction
+            of its area covered by masked source cells is greater than or equal
+            to mdtol. Values below 1e-8 are treated as 1e-8 to allow for
+            numerical imprecision. With mdtol=0, a cell is unmasked only when
+            all or almost all of its area is covered by unmasked source cells.
+            With mdtol=1, a cell is masked if all its overlapping source cells
+            are masked. Defaults to 1.
 
         Notes
         -----
@@ -305,6 +306,9 @@ def _regrid_area_weighted_rectilinear_src_and_grid__prepare(src_cube, grid_cube)
     src_dtype = np.promote_types(src_x.bounds.dtype, src_y.bounds.dtype)
     grid_dtype = np.promote_types(grid_x.bounds.dtype, grid_y.bounds.dtype)
     dtype = np.promote_types(src_dtype, grid_dtype)
+    # Integer bounds would be truncated by the conversion to radians.
+    if np.issubdtype(dtype, np.integer):
+        dtype = np.float64
 
     src_x_bounds = _get_bounds_in_units(src_x, x_units, dtype)
     src_y_bounds = _get_bounds_in_units(src_y, y_units, dtype)
