@@ -44,6 +44,8 @@ dependencies:
   - distributed
   - filelock
   - imagehash >=4.0
+  - mule
+  - ncdata
   - pre-commit
   - psutil
   - pytest <9.1
