@@ -3390,6 +3390,7 @@ def _zero_based_by_location(connectivity: Connectivity) -> np.ndarray:
     return np.ma.asanyarray(_lazy.as_concrete_data(indices)) - connectivity.start_index
 
 
+# Be aware, this code is likely to be refactored.
 class _MeshIndexSet(_MeshXYMixin, _DimensionalMetadata):
     """A sub-mesh defined by an index set into a parent :class:`MeshXY`.
 
@@ -3471,6 +3472,9 @@ class _MeshIndexSet(_MeshXYMixin, _DimensionalMetadata):
 
         if start_index not in [0, 1]:
             raise ValueError(f"`start_index must be 0 or 1. Got {start_index}")
+
+        if _lazy.is_lazy_data(indices):
+            raise ValueError("`indices` must be concrete data, not lazy data.")
 
         self._metadata_manager = metadata_manager_factory(_MeshIndexSetMetadata)
         # 'structure' is immutable after creation, so assign directly to the
@@ -3564,32 +3568,44 @@ class _MeshIndexSet(_MeshXYMixin, _DimensionalMetadata):
         # Returns a boolean membership array of fixed shape (n_original_nodes,),
         #  True where a node is selected.
         n_original_nodes = self.mesh.node_coords.node_x.shape[0]
+
+        def _check_increasing(location):
+            if len(self.indices) > 1:  # Single value index is fine
+                monotonic, direction = iris.util.monotonic(
+                    self.indices, strict=True, return_direction=True
+                )
+                if not (monotonic and direction == 1):
+                    # TODO: boolean 'mask' array precludes non-monotonic indexing,
+                    #  but is only needed to support connectivity construction, and
+                    #  only causes problems for coordinate construction. Separate
+                    #  logic to allow array of integer indices for coordinate
+                    #  construction.
+                    message = (
+                        f"Indexing the {location} on a Mesh currently requires strictly "
+                        "increasing indices. Contact the Iris developers if this "
+                        "causes you problems."
+                    )
+                    raise ValueError(message)
+
         match self.location:
             case "node":
                 # self.indices is a user-supplied index array over the nodes; convert
                 #  it to a fixed-shape boolean membership mask.
-                if len(self.indices) > 1:  # Single value index is fine
-                    monotonic, direction = iris.util.monotonic(
-                        self.indices, strict=True, return_direction=True
-                    )
-                    if not (monotonic and direction == 1):
-                        # TODO: boolean 'mask' array precludes non-monotonic indexing,
-                        #  but is only needed to support connectivity construction, and
-                        #  only causes problems for coordinate construction. Separate
-                        #  logic to allow array of integer indices for coordinate
-                        #  construction.
-                        message = (
-                            "Indexing the nodes on a Mesh currently requires strictly "
-                            "increasing indices. Contact the Iris developers if this "
-                            "causes you problems."
-                        )
-                        raise ValueError(message)
+                _check_increasing(self.location)
                 indices = self.indices
+                # TODO: I don't believe there is currently any way for indices to be lazy
+                #  at this point. This logic should be rethought and clarified.
                 al = da if _lazy.is_lazy_data(indices) else np
                 node_mask = al.zeros(n_original_nodes, dtype=bool)
                 node_mask[indices] = True
                 result = node_mask
             case "edge" | "face":
+                # TODO: This check may not be strictly necessary, but may become necessary
+                #  once the behaviour of this code is settled. For the time being it is
+                #  safer to error on such cases than to have to deprecate them in future.
+                #  If we determine this check will not become necessary, this check should
+                #  be removed.
+                _check_increasing(self.location)
                 (connectivity,) = [
                     c
                     for c in self.mesh.all_connectivities

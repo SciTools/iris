@@ -248,15 +248,8 @@ class Test_index_calculations:
         mesh, location = meshes_locs_all
         index_set = _MeshIndexSet(indices=[2, 1], mesh=mesh, location=location)
 
-        if location == "node":
-            with pytest.raises(
-                ValueError, match="requires strictly increasing indices"
-            ):
-                index_set._calculate_node_bool_index()
-        else:
-            result = index_set._calculate_node_bool_index()
-            assert isinstance(result, (np.ndarray, da.Array))
-            assert result.dtype == bool
+        with pytest.raises(ValueError, match="requires strictly increasing indices"):
+            index_set._calculate_node_bool_index()
 
     def test_edge_location_calculate_node_bool_index(self, meshes_all):
         index_set = _MeshIndexSet(indices=[0, 2], mesh=meshes_all, location="edge")
@@ -734,23 +727,26 @@ class Test_strip_connectivities:
                 ),
                 id="face-0-2",
             ),
-            pytest.param(
-                "face",
-                [1, 0],
-                dict(
-                    face_node=_masked_rows([[1, 2, 5, 4], [0, 1, 4, 3]], 4),
-                    edge_node=_masked_rows(
-                        [[0, 1], [1, 2], [3, 4], [4, 5], [0, 3], [1, 4], [2, 5]], 2
-                    ),
-                    face_edge=_masked_rows([[1, 6, 3, 5], [0, 5, 2, 4]], 4),
-                    face_face=_masked_rows([[-1, -1, -1, 1], [-1, 0, -1, -1]], 4),
-                    edge_face=_masked_rows(
-                        [[1, -1], [0, -1], [1, -1], [0, -1], [1, -1], [1, 0], [0, -1]],
-                        2,
-                    ),
-                ),
-                id="face-1-0",
-            ),
+            # TODO: This parameter is commented out while non-increasing indices
+            #  are explicitly disallowed.
+            # pytest.param(
+            #     "face",
+            #     [1, 0],
+            #     # [0, 1],
+            #     dict(
+            #         face_node=_masked_rows([[1, 2, 5, 4], [0, 1, 4, 3]], 4),
+            #         edge_node=_masked_rows(
+            #             [[0, 1], [1, 2], [3, 4], [4, 5], [0, 3], [1, 4], [2, 5]], 2
+            #         ),
+            #         face_edge=_masked_rows([[1, 6, 3, 5], [0, 5, 2, 4]], 4),
+            #         face_face=_masked_rows([[-1, -1, -1, 1], [-1, 0, -1, -1]], 4),
+            #         edge_face=_masked_rows(
+            #             [[1, -1], [0, -1], [1, -1], [0, -1], [1, -1], [1, 0], [0, -1]],
+            #             2,
+            #         ),
+            #     ),
+            #     id="face-1-0",
+            # ),
             pytest.param(
                 "edge",
                 [0, 3, 6, 7, 9],
@@ -794,6 +790,7 @@ class Test_strip_connectivities:
     def test_strip_cases(
         self, lazy_values, start_index, location_axis, location, indices, expected
     ):
+        #
         mesh = sample_strip_mesh(
             lazy_values=lazy_values,
             start_index=start_index,
@@ -814,6 +811,10 @@ class Test_strip_connectivities:
             assert actual.shape == expected_indices.shape
             _shared_utils.assert_masked_array_equal(actual, expected_indices)
 
+    @pytest.mark.xfail(
+        reason="non-monotonic indices are explicitly forbidden for now.",
+        raises=ValueError,
+    )
     @pytest.mark.parametrize("location_axis", [0, 1])
     def test_strip_repeated_faces(self, lazy_values, location_axis):
         mesh = sample_strip_mesh(lazy_values=lazy_values, location_axis=location_axis)
@@ -928,7 +929,11 @@ class Test_as_mesh:
             new_mesh.face_coords.face_x.points, [3100, 3102]
         )
         # Changing the original mesh should not affect the new mesh.
-        mesh_2d.face_coords.face_x.points = np.array([999, 998, 997])
+        mesh_2d.face_node_connectivity.indices[0] = [1, 2, 4, 0]
+        _shared_utils.assert_array_equal(
+            new_mesh.face_node_connectivity.indices[0], [0, 1, 2, 3]
+        )
+        mesh_2d.face_coords.face_x.points[:] = [999, 998, 997]
         _shared_utils.assert_array_equal(
             new_mesh.face_coords.face_x.points, [3100, 3102]
         )
@@ -1174,6 +1179,30 @@ class Test_selection_cache:
         mesh.add_connectivities(mesh.face_node_connectivity.copy())
         _ = index_set._coord_manager
         _ = index_set._connectivity_manager
+
+        assert [spy.call_count for spy in spies] == [2, 2]
+
+    def test_rederived_after_connectivity_change_values(self, lazy_values, spies):
+        # Create a submesh whose source indices will change
+        mesh = sample_strip_mesh(lazy_values=lazy_values)
+        index_set = _MeshIndexSet(indices=[0, 1], mesh=mesh, location="face")
+        submesh = index_set.as_mesh()
+
+        # Create a submesh whose source values do not change
+        mesh_original = sample_strip_mesh(lazy_values=lazy_values)
+        index_set_original = _MeshIndexSet(
+            indices=[0, 1], mesh=mesh_original, location="face"
+        )
+        submesh_original = index_set_original.as_mesh()
+
+        # Alter the source indices after the submesh has been created
+        mesh.face_node_connectivity.core_indices()[0] = [0, 1, 7, 6]
+
+        # Assert all indices did not change
+        for c in submesh.all_connectivities:
+            if c is not None:
+                c_original = submesh_original.connectivity(cf_role=c.cf_role)
+                _shared_utils.assert_array_equal(c.indices, c_original.indices)
 
         assert [spy.call_count for spy in spies] == [2, 2]
 
