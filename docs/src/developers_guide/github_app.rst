@@ -266,7 +266,7 @@ A summary of the newly created `SciTools/iris`_ repository secrets is now availa
 Use GitHub App
 ^^^^^^^^^^^^^^
 
-The following example workflow shows how to use the `github-app-token`_ GHA
+The following example workflow shows how to use the `create-github-app-token`_ GHA
 to generate a token for use with the `create-pull-request`_ GHA:
 
 .. figure:: assets/gha-token-example.png
@@ -279,5 +279,5 @@ to generate a token for use with the `create-pull-request`_ GHA:
 .. _SciTools/iris: https://github.com/SciTools/iris
 .. _conda-lock: https://github.com/conda-incubator/conda-lock
 .. _create-pull-request: https://github.com/peter-evans/create-pull-request
-.. _github-app-token: https://github.com/tibdex/github-app-token
+.. _create-github-app-token: https://github.com/actions/create-github-app-token
 .. _refresh-lockfiles: https://github.com/SciTools/iris/blob/main/.github/workflows/refresh-lockfiles.yml

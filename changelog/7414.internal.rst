@@ -1,0 +1,2 @@
+:user:`trexfeathers` replaced mention of the deprecated tibdex github-app-token
+GHA.
