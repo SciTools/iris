@@ -147,7 +147,7 @@ jobs:
           # 26 hours to cope with variability in GHA start times.
           then
             cutoff_utc=$(date -u -d "26 hours ago" +"%Y-%m-%dT%H:%M:%SZ")
-            first_commit=$(git rev-list --since="$cutoff_utc" --reverse HEAD | head -n 1)
+            first_commit=$(git rev-list --first-parent --since="$cutoff_utc" --reverse HEAD | head -n 1)
           fi
 
           if [ "$first_commit" != "" ]
