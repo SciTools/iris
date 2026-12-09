@@ -24,6 +24,7 @@ import contextlib
 import datetime
 import importlib
 from importlib.metadata import version as get_version
+import inspect
 from inspect import getsource
 import ntpath
 import os
@@ -35,6 +36,10 @@ from tempfile import gettempdir
 import textwrap
 from urllib.parse import quote
 import warnings
+
+from packaging.version import parse as parse_version
+
+import iris
 
 
 # function to write  useful output to stdout, prefixing the source.
@@ -152,10 +157,11 @@ rst_epilog = f"""
 # extensions coming with Sphinx (named "sphinx.ext.*") or your custom
 # ones.
 extensions = [
+    "maintainer_notes",
     "matplotlib.sphinxext.mathmpl",
     "matplotlib.sphinxext.plot_directive",
+    "page_metadata_validator",
     "readingtime",
-    "readingtime_validator",
     "sphinx.ext.autodoc",
     "sphinx.ext.autosummary",
     "sphinx.ext.coverage",
@@ -165,7 +171,7 @@ extensions = [
     "sphinx.ext.intersphinx",
     "sphinx.ext.napoleon",
     "sphinx.ext.todo",
-    "sphinx.ext.viewcode",
+    "sphinx.ext.linkcode",
     "sphinx_changelog",
     "sphinx_copybutton",
     "sphinx_design",
@@ -313,7 +319,13 @@ intersphinx_mapping = {
     "pandas": ("https://pandas.pydata.org/docs/", None),
     "python": ("https://docs.python.org/3/", None),
     "pyvista": ("https://docs.pyvista.org/", None),
-    "scipy": ("https://docs.scipy.org/doc/scipy/", None),
+    # For scipy, get the inventory from the static site because it can be slow and
+    # sometimes times out when fetching from the docs site.
+    # https://github.com/scipy/docs.scipy.org/issues/102
+    "scipy": (
+        "https://docs.scipy.org/doc/scipy/",
+        "https://static.scipy.org/doc/scipy/objects.inv",
+    ),
 }
 
 # The name of the Pygments (syntax highlighting) style to use.
@@ -784,3 +796,63 @@ def setup(app: Sphinx) -> None:
 
     # register callback to generate gallery carousel
     app.connect("env-before-read-docs", gallery_carousel)
+
+
+# --  linkcode config ---------------------------------------------------------
+
+
+def linkcode_resolve(domain, info):
+    if domain != "py":
+        return
+    if not info["module"]:
+        return
+
+    modname = info["module"]
+    fullname = info["fullname"]
+
+    # Get hold of the python object
+    submod = sys.modules.get(modname)
+    if submod is None:
+        return
+
+    obj = submod
+    for part in fullname.split("."):
+        try:
+            obj = getattr(obj, part)
+        except AttributeError:
+            return
+
+    # Use the original function object if it is wrapped e.g. with contextlib decorator
+    if inspect.isfunction(obj):
+        obj = inspect.unwrap(obj)
+
+    # Get the file where the object is defined
+    try:
+        sourcefile = inspect.getsourcefile(obj)
+    except (OSError, TypeError):
+        return
+    if sourcefile is None:
+        return
+
+    # Get the file relative to the Iris path
+    (iris_path,) = iris.__path__
+    try:
+        filename = Path(sourcefile).relative_to(iris_path).as_posix()
+    except ValueError:
+        # Object is not defined in Iris; most likely it is a method on an upstream
+        # class that we subclassed
+        return
+
+    # Get the line numbers as a string
+    try:
+        source, lineno = inspect.getsourcelines(obj)
+    except (OSError, TypeError):
+        lineno = None
+
+    linespec = f"#L{lineno:d}-L{lineno + len(source) - 1:d}" if lineno else ""
+
+    # Get the version tag, or "main" if the version is unreleased
+    version = parse_version(iris.__version__)
+    tag = "main" if version.is_devrelease else f"v{version.public}"
+
+    return f"https://github.com/SciTools/iris/tree/{tag}/lib/iris/{filename}{linespec}"

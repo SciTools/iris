@@ -52,13 +52,13 @@ are not already. This can be done in several ways:
 
 ### Environment variables
 
-| Name | Required | Description | Notes |
-|------|----------|-------------|-------|
-| `OVERRIDE_TEST_DATA_REPOSITORY` | **required** | Some benchmarks use `iris-test-data` content, and your local `site.cfg` is not available for benchmark scripts. The benchmark runner defers to any value already set in the shell, but will otherwise download `iris-test-data` and set the variable accordingly. |  |
-| `DATA_GEN_PYTHON` | **required** | Path to a Python executable that can be used to generate benchmark test objects/files; see [Data generation](#data-generation). The benchmark runner sets this automatically, but will defer to any value already set in the shell. | [Mule](https://github.com/MetOffice/mule) will be  automatically installed into this environment, and sometimes [iris-test-data](https://github.com/SciTools/iris-test-data) (see `OVERRIDE_TEST_DATA_REPOSITORY`). |
-| `BENCHMARK_DATA` | optional | Path to a directory for benchmark synthetic test data, which the benchmark scripts will create if it doesn't already exist. Defaults to `<root>/benchmarks/.data/` if not set. | Some of the generated files, especially in the 'SPerf' suite, are many GB in size so plan accordingly. |
-| `ON_DEMAND_BENCHMARKS` | optional | When set (to any value): benchmarks decorated with `@on_demand_benchmark` are included in the ASV run. Usually coupled with the ASV `--bench` argument to only run the benchmark(s) of interest. Is set during the benchmark runner `cperf` and `sperf` sub-commands. |  |
-| `ASV_COMMIT_ENVS` | optional | Instruct the [delegated environment management](#benchmark-environments) to create a dedicated environment for each commit being benchmarked when set (to any value). This means that benchmarking commits with different environment requirements will not be delayed by repeated environment setup - especially relevant given the [benchmark runner](bm_runner.py)'s use of [--interleave-rounds](https://asv.readthedocs.io/en/stable/commands.html?highlight=interleave-rounds#asv-run), or any time you know you will repeatedly benchmark the same commit. | **SciTools environments tend to be large so this option can consume a lot of disk space.** |
+| Name | Required | Description | Notes                                                                                                                                                                                                                                                                               |
+|------|----------|-------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `OVERRIDE_TEST_DATA_REPOSITORY` | **required** | Some benchmarks use `iris-test-data` content, and your local `site.cfg` is not available for benchmark scripts. The benchmark runner defers to any value already set in the shell, but will otherwise download `iris-test-data` and set the variable accordingly. |                                                                                                                                                                                                                                                                                     |
+| `DATA_GEN_PYTHON` | **required** | Path to a Python executable that can be used to generate benchmark test objects/files; see [Data generation](#data-generation). The benchmark runner sets this automatically, but will defer to any value already set in the shell. | [iris-test-data](https://github.com/SciTools/iris-test-data) will sometimes be automatically installed into this environment (see `OVERRIDE_TEST_DATA_REPOSITORY`). |
+| `BENCHMARK_DATA` | optional | Path to a directory for benchmark synthetic test data, which the benchmark scripts will create if it doesn't already exist. Defaults to `<root>/benchmarks/.data/` if not set. | Some of the generated files, especially in the 'SPerf' suite, are many GB in size so plan accordingly.                                                                                                                                                                              |
+| `ON_DEMAND_BENCHMARKS` | optional | When set (to any value): benchmarks decorated with `@on_demand_benchmark` are included in the ASV run. Usually coupled with the ASV `--bench` argument to only run the benchmark(s) of interest. Is set during the benchmark runner `cperf` and `sperf` sub-commands. |                                                                                                                                                                                                                                                                                     |
+| `ASV_COMMIT_ENVS` | optional | Instruct the [delegated environment management](#benchmark-environments) to create a dedicated environment for each commit being benchmarked when set (to any value). This means that benchmarking commits with different environment requirements will not be delayed by repeated environment setup - especially relevant given the [benchmark runner](bm_runner.py)'s use of [--interleave-rounds](https://asv.readthedocs.io/en/stable/commands.html?highlight=interleave-rounds#asv-run), or any time you know you will repeatedly benchmark the same commit. | **SciTools environments tend to be large so this option can consume a lot of disk space.**                                                                                                                                                                                          |
 
 ## Writing benchmarks
 
@@ -90,6 +90,41 @@ operations that are likely to be run at the user level.
 > benchmarked, creating inconsistent benchmark 'conditions'. The
 > [generate_data](./benchmarks/generate_data/__init__.py) module offers a
 > solution; read more detail there.
+
+### Benchmarks outlive the code they import
+
+A benchmark run checks out each commit in a range and runs *this* copy of the
+benchmark code against all of them. Benchmark code therefore has to import
+successfully on both sides of any name that moves, or the run reports failures
+for every commit before the move and there is nothing to compare against.
+
+Import the current name first and fall back to the old one:
+
+```python
+try:
+    from iris.fileformats.cf import loader as cf_loader
+except ImportError:
+    # The CF loader relocated out of iris.fileformats.netcdf in #7316.
+    from iris.fileformats.netcdf import loader as cf_loader
+```
+
+Name the pull request that moved it, so that a later reader can tell when the
+fallback is safe to delete: once no benchmarked commit predates the move.
+
+The same applies to a capability that did not always exist. A benchmark
+parametrised over something only newer commits support - a file format, say -
+has nothing to time on the older ones, and attempting it reports a failure
+where there is simply no measurement to make. Detect the capability and raise
+`NotImplementedError` in `setup()`, which is how ASV is told to skip:
+
+```python
+def setup(self, ..., file_format):
+    if file_format == "Zarr" and not ZARR_SUPPORTED:
+        raise NotImplementedError
+```
+
+Leave the parameter in `params` either way. Removing it would change the
+benchmark names between commits, and ASV matches results by name.
 
 ### ASV re-run behaviour
 

@@ -37,12 +37,15 @@ dependencies:
   - python-stratify
   - rasterio
   - affine
+  - zarr >=3.1.0
 
 # Test dependencies.
   - asv_runner
   - distributed
   - filelock
   - imagehash >=4.0
+  - mule
+  - ncdata
   - pre-commit
   - psutil
   - pytest <9.1
@@ -50,6 +53,7 @@ dependencies:
   - pytest-mock
   - pytest-xdist
   - requests
+  - xarray
 
 # Documentation dependencies.
   - sphinx <8.2
@@ -61,7 +65,7 @@ dependencies:
   - sphinx-needs
   - sphinx-reredirects
   - sphinx_changelog >=1.6.0
-  - sphinx-llm
+  - sphinx-llm <1.1.0
   - sphinx-sitemap
   - towncrier
 

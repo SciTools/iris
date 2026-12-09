@@ -20,20 +20,22 @@ import iris
 from iris.coords import AuxCoord, DimCoord
 from iris.cube import Cube
 import iris.exceptions
+import iris.fileformats.cf.loader
 from iris.fileformats.netcdf import (
     DECODE_TO_STRINGS_ON_READ,
     SUPPORTED_ENCODINGS,
     _thread_safe_nc,
 )
+from iris.tests import _shared_utils
 
 
 @pytest.fixture(scope="module")
 def all_lazy_auxcoords():
     """Ensure that *all* aux-coords are loaded lazily, even really small ones."""
-    old_minlazybytes = iris.fileformats.netcdf.loader._LAZYVAR_MIN_BYTES
-    iris.fileformats.netcdf.loader._LAZYVAR_MIN_BYTES = 0
+    old_minlazybytes = iris.fileformats.cf.loader._LAZYVAR_MIN_BYTES
+    iris.fileformats.cf.loader._LAZYVAR_MIN_BYTES = 0
     yield
-    iris.fileformats.netcdf.loader._LAZYVAR_MIN_BYTES = old_minlazybytes
+    iris.fileformats.cf.loader._LAZYVAR_MIN_BYTES = old_minlazybytes
 
 
 N_XDIM = 3
@@ -403,7 +405,7 @@ class TestWriteEncodings:
     def lazy_data(self, request, mocker):
         is_lazy = request.param == "allLazy"
         if is_lazy:
-            mocker.patch("iris.fileformats.netcdf.loader._LAZYVAR_MIN_BYTES", 0)
+            mocker.patch("iris.fileformats.cf.loader._LAZYVAR_MIN_BYTES", 0)
         return is_lazy
 
     @pytest.fixture(params=["dataAsStrings", "dataAsBytes"])
@@ -716,3 +718,37 @@ class TestSaveloadBadUnicodeAsBytes:
             readback_cube = iris.load_cube(filepath)
         assert readback_cube.dtype == "S1"
         assert np.all(readback_cube.data == s1_array_bad_utf8)
+
+
+class TestChunkedCharData:
+    """Check that chunked character data is handled correctly.
+
+    Problem reported by a user, including a real world file, so have captured
+    this for holistic integration testing.
+    """
+
+    @pytest.fixture(autouse=True)
+    # all_lazy_auxcoords works for small Cubes, too.
+    def _setup(self, all_lazy_auxcoords):
+        self.file_path = _shared_utils.get_data_path(
+            ["NetCDF", "testing", "chunked_char_data.nc"]
+        )
+
+    def test_load(self):
+        # Here is how the char variable is defined raw in the file:
+        ds = _thread_safe_nc.DatasetWrapper(self.file_path)
+        var = ds.variables["field_status"]
+        assert var.shape == (10, 1)
+        assert var.chunking() == [1, 1]
+
+        # Integration test; first test that whole file loads OK.
+        cube_list = iris.load(self.file_path)
+
+        cube = cube_list.extract_cube("field_status")
+        # The string length dimension has been removed during decoding.
+        assert cube.shape == (10,)
+        # Chunking has been inflated to make better use of memory, and the
+        #  string length dimension has been removed during decoding.
+        assert cube.core_data().chunksize == (10,)
+        # The data type for character data.
+        assert cube.dtype == "<U1"
