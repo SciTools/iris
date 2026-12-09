@@ -17,7 +17,7 @@ class LoadAndRealise:
     # For data generation
     timeout = 600.0
     params = (
-        [(50, 50, 2), (1280, 960, 5), (2, 2, 1000)],
+        [(50, 50, 2), (1280, 960, 5), (4, 4, 1000)],
         [False, True],
         ["FF", "PP", "NetCDF", "Zarr"],
     )
@@ -63,7 +63,7 @@ class LoadAndRealise:
 
 class STASHConstraint:
     # xyz sizes mimic LoadAndRealise to maximise file reuse.
-    params = ([(2, 2, 2), (1280, 960, 5), (2, 2, 1000)], ["FF", "PP"])
+    params = ([(4, 4, 2), (1280, 960, 5), (4, 4, 1000)], ["FF", "PP"])
     param_names = ["xyz", "file_format"]
 
     def setup_cache(self) -> dict:
@@ -198,7 +198,7 @@ class StructuredFF:
     avoiding the cost of merging.
     """
 
-    params = ([(2, 2, 2), (1280, 960, 5), (2, 2, 1000)], [False, True])
+    params = ([(4, 4, 2), (1280, 960, 5), (4, 4, 1000)], [False, True])
     param_names = ["xyz", "structured_loading"]
 
     def setup_cache(self) -> dict:
