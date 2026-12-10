@@ -1,0 +1,2 @@
+:user:`trexfeathers` ensured the small horizontal dimensions of synthetic benchmark data exceed
+the minimum required by the SHUMlib WGDOS packer.
