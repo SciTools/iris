@@ -614,8 +614,8 @@ class PPDataProxy:
         return len(self.shape)
 
     @property
-    def dask_meta(self):
-        return np.empty((0,) * self.ndim, dtype=self.dtype)
+    def dask_meta(self) -> ma.MaskedArray:
+        return ma.empty((0,) * self.ndim, dtype=self.dtype)
 
     def __getitem__(self, keys):
         with open(self.path, "rb") as pp_file:
@@ -631,7 +631,16 @@ class PPDataProxy:
             )
         result = data.__getitem__(keys)
 
-        return np.asanyarray(result, dtype=self.dtype)
+        dtype = self.dtype
+        fill_value: float | None = float(self.mdi)
+        if np.issubdtype(dtype, np.integer):
+            limits = np.iinfo(dtype)
+            # A PP header may specify an MDI outside the integer data range.
+            if not limits.min <= fill_value <= limits.max:
+                fill_value = None
+
+        # Dask chooses how to concatenate indexed chunks from the first chunk's type.
+        return ma.array(result, dtype=dtype, fill_value=fill_value, copy=False)
 
     def __repr__(self):
         fmt = (
