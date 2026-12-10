@@ -1299,8 +1299,8 @@ def _build_dask_mdtol_function(dask_stats_function):
                     boolean_mask.reshape(boolean_mask.shape + (1,)),
                     dask_result.shape,
                 )
-            # Return an mdtol-masked version of the basic result.
-            result = da.ma.masked_array(da.ma.getdata(dask_result), boolean_mask)
+            # Apply the threshold in addition to any mask from the statistic.
+            result = da.ma.masked_array(dask_result, mask=boolean_mask, keep_mask=True)
         return result
 
     return inner_stat
