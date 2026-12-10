@@ -58,7 +58,7 @@ class CubeRepresentation:
       font-weight: bold;
   }}
   .iris-word-cell {{
-      text-align: center !important;
+      text-align: left !important;
       white-space: pre-wrap;
       word-break: break-word;
   }}
