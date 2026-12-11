@@ -14,6 +14,7 @@ import pytest
 
 from iris import tests
 from iris.exceptions import TranslationError
+from iris.fileformats.netcdf import _thread_safe_nc as thread_safe_nc_module
 from iris.fileformats.netcdf._bytecoding_datasets import (
     SUPPORTED_ENCODINGS,
     EncodedDataset,
@@ -27,6 +28,7 @@ from iris.fileformats.netcdf._thread_safe_nc import (
     DatasetWrapper,
     GroupWrapper,
     VariableWrapper,
+    _ThreadSafeWrapper,
 )
 import iris.tests._shared_utils as testutils
 from iris.tests.integration.netcdf.test_stringdata import (
@@ -498,9 +500,32 @@ class TestRead:
             v[:]
 
 
-class TestObjectTypes:
-    """Check that the types of dataset content objects are consistent."""
+def test_variable_wrapper_uses_package_emulated_data_constant(monkeypatch):
+    """An emulated variable is recognized by the package's marker name."""
+    monkeypatch.setattr(
+        thread_safe_nc_module, "_EMULATED_DATA_ARRAY", "_emulated_data_for_test"
+    )
 
+    class EmulatedVariable:
+        dimensions = ("x",)
+        dtype = np.dtype("i4")
+
+        def __init__(self):
+            self._emulated_data_for_test = object()
+
+        def __getitem__(self, item):
+            return self._emulated_data_for_test
+
+    def unexpected_generic_getitem(*args, **kwargs):
+        raise AssertionError("emulated variable used the generic wrapper path")
+
+    monkeypatch.setattr(_ThreadSafeWrapper, "__getitem__", unexpected_generic_getitem)
+
+    variable = VariableWrapper(EmulatedVariable())
+    assert variable[:] is variable._contained_instance._emulated_data_for_test
+
+
+class TestObjectTypes:
     @pytest.fixture
     def samplefile_path(self, tmp_path):
         testpath = tmp_path / "test.nc"

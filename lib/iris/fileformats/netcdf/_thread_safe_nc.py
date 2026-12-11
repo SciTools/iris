@@ -16,6 +16,8 @@ import typing
 import netCDF4
 import numpy as np
 
+from iris.fileformats.netcdf import _EMULATED_DATA_ARRAY
+
 _GLOBAL_NETCDF4_LOCK = Lock()
 
 # Doesn't need thread protection, but this allows all netCDF4 refs to be
@@ -124,7 +126,7 @@ class VariableWrapper(ThreadSafeWrapper_With_AutoChartostring):
 
     def __getitem__(self, item):
         contained_instance = self._contained_instance
-        if hasattr(contained_instance, "_data_array"):
+        if hasattr(contained_instance, _EMULATED_DATA_ARRAY):
             # ncdata may compute a lazy array here; its backend needs the shared lock.
             # See https://github.com/SciTools/iris/issues/7369.
             result = contained_instance.__getitem__(item)
@@ -335,7 +337,7 @@ class DatasetWrapper(GroupWrapper):
 class NetCDFDataProxy:
     """A reference to the data payload of a single NetCDF file variable."""
 
-    __slots__ = (
+    __slots__: tuple[str, ...] = (
         "shape",
         "dtype",
         "path",
