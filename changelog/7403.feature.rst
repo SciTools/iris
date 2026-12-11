@@ -1,0 +1,4 @@
+:user:`Vamsi031977` updated the
+:meth:`~iris.experimental.representation.CubeRepresentation.repr_html`
+table styling so the table sizes to fit its content, with centred cells
+that wrap long text instead of cutting it off. (:issue:`6488`)
