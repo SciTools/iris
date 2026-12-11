@@ -3473,6 +3473,9 @@ class _MeshIndexSet(_MeshXYMixin, _DimensionalMetadata):
         if start_index not in [0, 1]:
             raise ValueError(f"`start_index must be 0 or 1. Got {start_index}")
 
+        # TODO: This is disabled for the time being due to concerns that the lazy case
+        #  is not currently adequately tested or supported. When these concerns have been
+        #  addressed, this check should be removed.
         if _lazy.is_lazy_data(indices):
             raise ValueError("`indices` must be concrete data, not lazy data.")
 

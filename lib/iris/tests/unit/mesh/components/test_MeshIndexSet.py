@@ -104,6 +104,12 @@ class Test___init__:
         with pytest.raises(ValueError, match="`start_index must be 0 or 1"):
             _MeshIndexSet(indices=[0], mesh=mesh_2d, location="face", start_index=3)
 
+    def test_fail_lazy_indices(self, mesh_2d):
+        # TODO: This behaviour is temporary and we expect to allow lazy indices in future.
+        lazy_inds = da.array([0, 1])
+        with pytest.raises(ValueError, match="`indices` must be concrete data, not lazy data."):
+            _MeshIndexSet(indices=lazy_inds, mesh=mesh_2d, location="face")
+
     def test___getstate____setstate__(self, meshes_locs_all):
         mesh, location = meshes_locs_all
         original = _MeshIndexSet(indices=[0, 1], mesh=mesh, location=location)
@@ -790,7 +796,6 @@ class Test_strip_connectivities:
     def test_strip_cases(
         self, lazy_values, start_index, location_axis, location, indices, expected
     ):
-        #
         mesh = sample_strip_mesh(
             lazy_values=lazy_values,
             start_index=start_index,
