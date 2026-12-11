@@ -107,7 +107,9 @@ class Test___init__:
     def test_fail_lazy_indices(self, mesh_2d):
         # TODO: This behaviour is temporary and we expect to allow lazy indices in future.
         lazy_inds = da.array([0, 1])
-        with pytest.raises(ValueError, match="`indices` must be concrete data, not lazy data."):
+        with pytest.raises(
+            ValueError, match="`indices` must be concrete data, not lazy data."
+        ):
             _MeshIndexSet(indices=lazy_inds, mesh=mesh_2d, location="face")
 
     def test___getstate____setstate__(self, meshes_locs_all):
