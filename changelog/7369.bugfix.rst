@@ -1,0 +1,2 @@
+Iris no longer holds the shared netCDF lock while an ncdata variable computes
+lazy data, preventing deadlocks when loading coordinate bounds. (:issue:`7369`)
