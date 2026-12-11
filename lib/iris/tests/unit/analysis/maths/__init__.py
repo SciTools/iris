@@ -13,7 +13,6 @@ from numpy import ma
 
 from iris.analysis import MEAN
 from iris.analysis.maths import add
-from iris.coords import DimCoord
 from iris.cube import Cube
 from iris.tests import _shared_utils
 import iris.tests.stock as stock
@@ -253,39 +252,6 @@ class CubeArithmeticMaskingTestMixin(metaclass=ABCMeta):
 
         _shared_utils.assert_masked_array_equal(com, res.data, strict=True)
         assert res is cube1
-
-
-class CubeArithmeticCoordsTest:
-    # This class sets up pairs of cubes to test iris' ability to reject
-    # arithmetic operations on coordinates which do not match.
-    def setup_non_matching(self):
-        # On this cube pair, the coordinates to perform operations on do not
-        # match in either points array or name.
-        data = np.zeros((3, 4))
-        a = DimCoord([1, 2, 3], long_name="a")
-        b = DimCoord([1, 2, 3, 4], long_name="b")
-        x = DimCoord([4, 5, 6], long_name="x")
-        y = DimCoord([5, 6, 7, 8], long_name="y")
-
-        nomatch1 = Cube(data, dim_coords_and_dims=[(a, 0), (b, 1)])
-        nomatch2 = Cube(data, dim_coords_and_dims=[(x, 0), (y, 1)])
-
-        return nomatch1, nomatch2
-
-    def setup_reversed(self):
-        # On this cube pair, the coordinates to perform operations on have
-        # matching long names but the points array on one cube is reversed
-        # with respect to that on the other.
-        data = np.zeros((3, 4))
-        a1 = DimCoord([1, 2, 3], long_name="a")
-        b1 = DimCoord([1, 2, 3, 4], long_name="b")
-        a2 = DimCoord([3, 2, 1], long_name="a")
-        b2 = DimCoord([1, 2, 3, 4], long_name="b")
-
-        reversed1 = Cube(data, dim_coords_and_dims=[(a1, 0), (b1, 1)])
-        reversed2 = Cube(data, dim_coords_and_dims=[(a2, 0), (b2, 1)])
-
-        return reversed1, reversed2
 
 
 class CubeArithmeticMaskedConstantTestMixin(metaclass=ABCMeta):
