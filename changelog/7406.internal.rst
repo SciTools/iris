@@ -1,0 +1,1 @@
+URI category grouping is shared by cube and mesh loading. (:issue:`7211`)
