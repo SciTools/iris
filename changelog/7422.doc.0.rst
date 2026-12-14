@@ -1,0 +1,2 @@
+:user:`trexfeathers` amalgamated ``CONTRIBUTING`` and the 
+:ref:`development_where_to_start` intro into a single source of truth.

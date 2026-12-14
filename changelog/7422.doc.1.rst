@@ -1,0 +1,3 @@
+:user:`trexfeathers` introduced Iris' ``AI_POLICY.md``, and adapted
+``AGENTS.md``, ``CONTRIBUTING`` and the pull request template accordingly.
+(:issue:`7408`).
