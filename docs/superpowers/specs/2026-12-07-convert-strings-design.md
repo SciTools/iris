@@ -9,11 +9,12 @@ objects for workflows that need a specific string dtype or unmasked data. It
 does not change Zarr or netCDF loading and saving.
 
 The helper operates on a `Cube`, a dimensional component, or an iterable of
-either. It processes the cube's data, stored coordinate points, cell measures,
-and ancillary variables. It also accepts a standalone coordinate, cell
-measure, or ancillary variable. It does not process metadata labels or
-factory-derived coordinates. It does not reshape arrays or combine character
-dimensions into string values.
+either. It processes the cube's data, the points and bounds of coordinates, cell
+measures, and ancillary variables. Coordinate bounds are converted on the same
+basis as points, whatever the dtype of the points. It also accepts a standalone
+coordinate, cell measure, or ancillary variable. It does not process metadata
+labels or factory-derived coordinates. It does not reshape arrays or combine
+character dimensions into string values.
 
 ## Approaches
 

@@ -243,7 +243,7 @@ class TestOutOfPlaceCopying:
         assert result.metadata == cube.metadata
         assert result.metadata is not cube.metadata
 
-    def test_bounds_kept_on_modified_coord(self):
+    def test_bounds_converted_on_modified_coord(self):
         cube = make_mixed_cube()
         coord = AuxCoord(
             np.array(["p", "q", "r"]),
@@ -257,6 +257,66 @@ class TestOutOfPlaceCopying:
         assert new_coord is not coord
         assert new_coord.bounds.tolist() == coord.bounds.tolist()
         assert new_coord.dtype == np.dtype("U3")
+        assert new_coord.bounds.dtype == np.dtype("U3")
+        # The original coord's bounds are not changed.
+        assert coord.bounds.dtype == np.dtype("U1")
+
+
+class TestCoordBounds:
+    def test_string_bounds_with_numeric_points(self):
+        points = np.array([1.0, 2.0])
+        coord = AuxCoord(points, bounds=np.array([["a", "b"], ["c", "d"]]))
+        result = convert_strings(coord, "U3")
+        assert result.bounds.dtype == np.dtype("U3")
+        assert result.bounds.tolist() == [["a", "b"], ["c", "d"]]
+        assert result.core_points().dtype == points.dtype
+        assert result.core_points().tolist() == points.tolist()
+
+    @pytest.mark.parametrize("kind", STRING_KINDS)
+    def test_string_bounds_of_any_kind(self, kind):
+        coord = AuxCoord(np.array([1, 2]), bounds=_strings(kind, [["a", "b"]] * 2))
+        result = convert_strings(coord, "U3")
+        assert result.bounds.dtype == np.dtype("U3")
+
+    def test_string_points_with_numeric_bounds(self):
+        bounds = np.array([[0.5, 1.5], [1.5, 2.5]])
+        coord = AuxCoord(np.array(["p", "q"]), bounds=bounds)
+        result = convert_strings(coord, "U3")
+        assert result.dtype == np.dtype("U3")
+        assert result.bounds.dtype == bounds.dtype
+        assert result.bounds.tolist() == bounds.tolist()
+
+    def test_bounds_in_place(self):
+        coord = AuxCoord(np.array([1, 2]), bounds=np.array([["a", "b"]] * 2))
+        result = convert_strings(coord, "U3", in_place=True)
+        assert result is coord
+        assert coord.bounds.dtype == np.dtype("U3")
+
+    def test_bounds_in_cube_out_of_place(self):
+        cube = make_mixed_cube()
+        coord = AuxCoord(
+            np.array([1, 2, 3]),
+            bounds=np.array([["a", "b"], ["c", "d"], ["e", "f"]]),
+            long_name="bounded",
+        )
+        cube.add_aux_coord(coord, 1)
+        result = convert_strings(cube, "U3")
+        assert result.coord("bounded").bounds.dtype == np.dtype("U3")
+        assert cube.coord("bounded").bounds.dtype == np.dtype("U1")
+
+    def test_masked_bounds_filled(self):
+        bounds = ma.masked_array([["a", "b"], ["c", "d"]], mask=[[1, 0], [0, 0]])
+        coord = AuxCoord(np.array([1, 2]), bounds=bounds)
+        result = convert_strings(coord, "U3", fill_masked="-")
+        assert not ma.isMaskedArray(result.bounds)
+        assert result.bounds.tolist() == [["-", "b"], ["c", "d"]]
+
+    def test_lazy_bounds_stay_lazy(self):
+        bounds = da.from_array(np.array([["a", "b"], ["c", "d"]]), chunks=1)
+        coord = AuxCoord(np.array([1, 2]), bounds=bounds)
+        result = convert_strings(coord, "U3")
+        assert is_lazy_data(result.core_bounds())
+        assert result.bounds.dtype == np.dtype("U3")
 
     def test_standalone_modified_and_unchanged(self):
         coord = AuxCoord(np.array(["p"]), long_name="name")

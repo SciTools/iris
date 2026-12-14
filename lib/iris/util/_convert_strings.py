@@ -71,21 +71,32 @@ def _convert_string_array(
     return result
 
 
-def _component_payload(component: Any) -> ArrayLike:
+def _component_arrays(component: Any) -> dict[str, ArrayLike]:
+    """Return the value arrays of a component, keyed by attribute name.
+
+    A coord has ``points`` and, if present, ``bounds``. Other components
+    have only ``data``.
+    """
     from iris.coords import Coord
 
     if isinstance(component, Coord):
-        return component.core_points()
-    return component.core_data()
+        arrays = {"points": component.core_points()}
+        if component.has_bounds():
+            arrays["bounds"] = component.core_bounds()
+        return arrays
+    return {"data": component.core_data()}
 
 
-def _set_component_payload(component: Any, payload: ArrayLike) -> None:
-    from iris.coords import Coord
+def _set_component_array(component: Any, name: str, array: ArrayLike) -> None:
+    setattr(component, name, array)
 
-    if isinstance(component, Coord):
-        component.points = payload
-    else:
-        component.data = payload
+
+# Maps each component array name to the DataManager attribute holding it.
+_DATA_MANAGER_ATTRS = {
+    "points": "_values_dm",
+    "data": "_values_dm",
+    "bounds": "_bounds_dm",
+}
 
 
 def _convert_component(
@@ -96,22 +107,31 @@ def _convert_component(
 ) -> Any:
     """Convert a coord, cell measure or ancillary variable.
 
-    Returns the same object if nothing changes. Otherwise, returns the
-    component itself when ``in_place`` is set, or else a copy that shares
-    unchanged metadata, bounds and mesh state with the original.
+    Both the points and the bounds of a coord are converted. Returns the same
+    object if nothing changes. Otherwise, returns the component itself when
+    ``in_place`` is set, or else a copy that shares unchanged metadata and
+    mesh state with the original.
     """
-    old = _component_payload(component)
-    new = _convert_string_array(old, dtype, fill_masked)
-    if new is old:
+    old = _component_arrays(component)
+    new = {
+        name: _convert_string_array(array, dtype, fill_masked)
+        for name, array in old.items()
+    }
+    changed = {name: array for name, array in new.items() if array is not old[name]}
+    if not changed:
         return component
 
     if in_place:
-        _set_component_payload(component, new)
+        for name, array in changed.items():
+            _set_component_array(component, name, array)
         return component
 
-    # Replacing the payload in the memo stops deepcopy from copying the old
-    # values array. Bounds and other attributes are still copied.
-    memo = {id(component._values_dm): DataManager(new)}
+    # Replacing each converted array in the memo stops deepcopy from copying
+    # the old arrays. Unchanged arrays and other attributes are still copied.
+    memo = {
+        id(getattr(component, _DATA_MANAGER_ATTRS[name])): DataManager(array)
+        for name, array in changed.items()
+    }
     return deepcopy(component, memo)
 
 
@@ -200,8 +220,8 @@ def convert_strings(
 ):
     r"""Convert string-valued arrays on cubes and their components.
 
-    Processes the data of each :class:`~iris.cube.Cube`, the points of each
-    :class:`~iris.coords.Coord`, and the data of each
+    Processes the data of each :class:`~iris.cube.Cube`, the points and bounds
+    of each :class:`~iris.coords.Coord`, and the data of each
     :class:`~iris.coords.CellMeasure` and :class:`~iris.coords.AncillaryVariable`.
     Metadata labels and factory-derived coordinates are not processed.
 
