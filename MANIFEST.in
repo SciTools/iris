@@ -43,6 +43,7 @@ exclude .mailmap
 exclude .pre-commit-config.yaml
 exclude .readthedocs.yml
 exclude .ruff.toml
+exclude AI_POLICY.md
 exclude CHANGES
 include CHANGELOG.md
 include CITATION.cff
