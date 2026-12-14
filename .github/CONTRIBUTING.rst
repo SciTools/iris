@@ -1,6 +1,8 @@
 Contributing to Iris
 --------------------
 
+.. this file is RST to allow smooth integration into the rendered Sphinx docs.
+
 Thanks for your interest in Iris! We're delighted to have you here.
 
 `Iris`_ is an Open Source project hosted on GitHub and as such anyone with a
@@ -25,6 +27,20 @@ Welcome!
   https://github.com/SciTools/iris/labels/Good%20First%20Issue
 * If you're unsure, put up a comment in an issue or discussion before 
   committing effort to writing code.
+
+House Rules
+^^^^^^^^^^^
+
+* Abide by the `Iris Code of Conduct`_.
+* Use of AI Agents must adhere to the `Iris AI Policy`_.
+* Considering a large piece of work? **Ask for a buddy!** We are very keen
+  that you are paired with an Iris maintainer **before** starting the work, so
+  that we know what is coming, and can offer guidance. If nobody responds to
+  your request, remember you can tag @SciTools/iris-devs to grab our attention.
+* **Please be patient**. The volume of contributions often exceeds the capacity
+  of maintainers, especially in the age of generative AI. When you post 
+  something on Iris' GitHub, you do so with the understanding that maintainers 
+  may take multiple weeks to respond.
 
 Pull Requests
 ^^^^^^^^^^^^^
@@ -60,3 +76,5 @@ subsections (redirect if you're reading this on GitHub: `Developers Guide`_).
 .. _SciTools Contributor's Licence Agreement (CLA): https://cla-assistant.io/SciTools/
 .. _Iris contributors: https://github.com/SciTools/iris/graphs/contributors
 .. _Developers Guide: https://scitools-iris.readthedocs.io/en/latest/developers_guide/contributing_getting_involved.html
+.. _Iris Code of Conduct: https://github.com/SciTools/iris/blob/main/CODE_OF_CONDUCT.md
+.. _Iris AI Policy: https://github.com/SciTools/iris/blob/main/AI_POLICY.md
