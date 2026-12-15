@@ -8,13 +8,14 @@ Add `convert_strings` to `iris.util`. It prepares string-bearing arrays on Iris
 objects for workflows that need a specific string dtype or unmasked data. It
 does not change Zarr or netCDF loading and saving.
 
-The helper operates on a `Cube`, a dimensional component, or an iterable of
-either. It processes the cube's data, the points and bounds of coordinates, cell
-measures, and ancillary variables. Coordinate bounds are converted on the same
-basis as points, whatever the dtype of the points. It also accepts a standalone
-coordinate, cell measure, or ancillary variable. It does not process metadata
-labels or factory-derived coordinates. It does not reshape arrays or combine
-character dimensions into string values.
+The helper operates on a `Cube`, a dimensional component, a bare NumPy or Dask
+array, or an iterable of any of these. For a cube, it processes the cube's data,
+the points and bounds of coordinates, cell measures, and ancillary variables.
+Coordinate bounds are converted on the same basis as points, whatever the dtype
+of the points. It also accepts a standalone coordinate, cell measure, or
+ancillary variable. It does not process metadata labels or factory-derived
+coordinates. It does not reshape arrays or combine character dimensions into
+string values.
 
 ## Approaches
 
@@ -36,8 +37,10 @@ def convert_strings(
         | Coord
         | CellMeasure
         | AncillaryVariable
+        | numpy.ndarray
+        | dask.array.Array
         | Iterable[Cube]
-        | Iterable[Coord | CellMeasure | AncillaryVariable]
+        | Iterable[Coord | CellMeasure | AncillaryVariable | numpy.ndarray | dask.array.Array]
     ),
     as_type: numpy.typing.DTypeLike | None = None,
     *,
@@ -48,8 +51,10 @@ def convert_strings(
     | Coord
     | CellMeasure
     | AncillaryVariable
+    | numpy.ndarray
+    | dask.array.Array
     | Iterable[Cube]
-    | Iterable[Coord | CellMeasure | AncillaryVariable]
+    | Iterable[Coord | CellMeasure | AncillaryVariable | numpy.ndarray | dask.array.Array]
 ):
     ...
 ```
@@ -97,11 +102,18 @@ types raise an error. `None` leaves each candidate array's dtype unchanged.
    `CubeList`, `list`, and `tuple` container types. Materialize other
    iterables, including generators, as a `list`. In-place conversion changes
    the Iris objects, not the iterable's membership.
+10. A bare NumPy or Dask array is converted as a whole, under the same rules
+    as a coordinate's points. The result is a new array, or the same object if
+    nothing needs converting. A bare array's dtype cannot change in place, so
+    `in_place=True` with any bare array raises `ValueError`. The check runs
+    before any input is changed, so a mixed iterable is left untouched on
+    error.
 
 ## Docstring guidance
 
-The public docstring should name `CellMeasure` as a supported component type.
-It should state the supported array payloads, dtype kinds, mask behavior,
+The public docstring should name `CellMeasure` as a supported component type,
+and state that bare NumPy and Dask arrays are supported. It should state the
+supported array payloads, dtype kinds, mask behavior,
 laziness, mutation behavior, and iterable return rules. It should require
 string-only contents for object arrays. It should not describe the Zarr dtype
 mapping as behavior guaranteed by this helper.

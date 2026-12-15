@@ -198,48 +198,46 @@ def _convert_cube(
 
 
 def convert_strings(
-    cubes_or_components: (
-        Cube
-        | Coord
-        | CellMeasure
-        | AncillaryVariable
-        | Iterable[Cube]
-        | Iterable[Coord | CellMeasure | AncillaryVariable]
-    ),
+    cubes_or_components: Any,
     as_type: DTypeLike | None = None,
     *,
     fill_masked: str | None = None,
     in_place: bool = False,
-) -> (
-    Cube
-    | Coord
-    | CellMeasure
-    | AncillaryVariable
-    | Iterable[Cube]
-    | Iterable[Coord | CellMeasure | AncillaryVariable]
-):
+) -> Any:
     """Implement :func:`iris.util.convert_strings`."""
     from iris.coords import AncillaryVariable, CellMeasure, Coord
     from iris.cube import Cube
 
     dtype = _resolve_string_dtype(as_type)
-    single_types = (Cube, Coord, CellMeasure, AncillaryVariable)
+    component_types = (Coord, CellMeasure, AncillaryVariable)
+    array_types = (np.ndarray, da.Array)
 
     def convert_one(item: Any) -> Any:
         if isinstance(item, Cube):
             return _convert_cube(item, dtype, fill_masked, in_place)
-        if isinstance(item, single_types):
+        if isinstance(item, component_types):
             return _convert_component(item, dtype, fill_masked, in_place)
+        if isinstance(item, array_types):
+            return _convert_string_array(item, dtype, fill_masked)
         msg = (
-            "Expected a Cube, Coord, CellMeasure or AncillaryVariable, "
+            "Expected a Cube, Coord, CellMeasure, AncillaryVariable or array, "
             f"got {type(item).__name__!r}."
         )
         raise TypeError(msg)
 
-    if isinstance(cubes_or_components, single_types):
-        return convert_one(cubes_or_components)
+    single = isinstance(cubes_or_components, (Cube, *component_types, *array_types))
+    items = [cubes_or_components] if single else list(cubes_or_components)
+    # Checked before any conversion, so that no input is changed on error.
+    if in_place and any(isinstance(item, array_types) for item in items):
+        msg = (
+            "in_place=True cannot be used with bare arrays, because their dtype "
+            "cannot be changed in place. Use the returned arrays instead."
+        )
+        raise ValueError(msg)
 
-    results = [convert_one(item) for item in cubes_or_components]
+    results = [convert_one(item) for item in items]
+    if single:
+        return results[0]
     if isinstance(cubes_or_components, tuple):
         return tuple(results)
     if isinstance(cubes_or_components, list):

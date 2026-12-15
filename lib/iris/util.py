@@ -3199,8 +3199,10 @@ def convert_strings(
         | Coord
         | CellMeasure
         | AncillaryVariable
+        | np.ndarray
+        | da.Array
         | Iterable[Cube]
-        | Iterable[Coord | CellMeasure | AncillaryVariable]
+        | Iterable[Coord | CellMeasure | AncillaryVariable | np.ndarray | da.Array]
     ),
     as_type: DTypeLike | None = None,
     *,
@@ -3211,15 +3213,18 @@ def convert_strings(
     | Coord
     | CellMeasure
     | AncillaryVariable
+    | np.ndarray
+    | da.Array
     | Iterable[Cube]
-    | Iterable[Coord | CellMeasure | AncillaryVariable]
+    | Iterable[Coord | CellMeasure | AncillaryVariable | np.ndarray | da.Array]
 ):
-    r"""Convert string-valued arrays on cubes and their components.
+    r"""Convert string-valued arrays on cubes, components and bare arrays.
 
     Processes the data of each :class:`~iris.cube.Cube`, the points and bounds
     of each :class:`~iris.coords.Coord`, and the data of each
     :class:`~iris.coords.CellMeasure` and :class:`~iris.coords.AncillaryVariable`.
-    Metadata labels and factory-derived coordinates are not processed.
+    A bare NumPy or Dask array is converted as a whole. Metadata labels and
+    factory-derived coordinates are not processed.
 
     Only arrays with dtype kind ``O``, ``T`` or ``U`` are converted. Arrays
     with other dtype kinds are passed through unchanged, even when *as_type*
@@ -3232,7 +3237,7 @@ def convert_strings(
 
     Parameters
     ----------
-    cubes_or_components : Cube or Coord or CellMeasure or AncillaryVariable or iterable
+    cubes_or_components : Cube or Coord or CellMeasure or AncillaryVariable or ndarray or dask array or iterable
         A single object, or an iterable of objects of these types.
     as_type : dtype-like, optional
         The target string dtype, for example ``"U20"``, ``"T"`` or
@@ -3248,16 +3253,19 @@ def convert_strings(
         If ``False``, return new objects. Only modified cubes and components
         are copied. Unchanged ones are returned as the same objects, and a
         modified cube shares its unchanged components with the input. If
-        ``True``, modify the supplied objects and return them. Components
-        shared between cubes are changed for all of those cubes.
+        ``True``, modify the supplied Iris objects and return them. Components
+        shared between cubes are changed for all of those cubes. Bare arrays
+        cannot be changed in place, so ``in_place=True`` with a bare array
+        raises :exc:`ValueError`.
 
     Returns
     -------
-    Cube or Coord or CellMeasure or AncillaryVariable or list
+    Cube or Coord or CellMeasure or AncillaryVariable or ndarray or dask array or list
         A single object if a single object was given. For an iterable, the
         same container type is returned for :class:`~iris.cube.CubeList`,
         :class:`list` and :class:`tuple`. Other iterables, including
-        generators, are returned as a :class:`list`.
+        generators, are returned as a :class:`list`. A bare array that needs
+        no conversion is returned as the same object.
 
     Notes
     -----
@@ -3273,6 +3281,7 @@ def convert_strings(
         convert_strings(cubes, "U20", in_place=True)
         convert_strings(cubes, fill_masked="\\0", in_place=True)
         coord = convert_strings(cube.coord("expt"), "U5", fill_masked="\\0")
+        data = convert_strings(array, "T")
     """
     from iris._convert_strings import convert_strings as _convert_strings
 

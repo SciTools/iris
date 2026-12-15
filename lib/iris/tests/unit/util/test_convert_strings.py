@@ -480,3 +480,70 @@ class TestIterableInputs:
     def test_unsupported_item_rejected(self):
         with pytest.raises(TypeError, match="Expected a Cube"):
             convert_strings(["not an iris object"], "T")
+
+
+class TestBareArrays:
+    @pytest.mark.parametrize("kind", STRING_KINDS)
+    def test_single_numpy_array_cast(self, kind):
+        array = _strings(kind, [["a", "b"]])
+        result = convert_strings(array, "T")
+        assert isinstance(result, np.ndarray)
+        assert result.dtype == np.dtype("T")
+        assert result.tolist() == [["a", "b"]]
+
+    def test_dask_array_stays_lazy(self):
+        array = da.from_array(_strings("U", [["a", "b"]]), chunks=1)
+        result = convert_strings(array, "T")
+        assert is_lazy_data(result)
+        assert result.dtype == np.dtype("T")
+        assert result.compute().tolist() == [["a", "b"]]
+
+    def test_masked_array_filled(self):
+        array = ma.masked_equal(_strings("U", ["a", "b"]), "b")
+        result = convert_strings(array, fill_masked="-")
+        assert not ma.isMaskedArray(result)
+        assert result.tolist() == ["a", "-"]
+
+    def test_masked_array_keeps_mask_without_fill(self):
+        array = ma.masked_equal(_strings("U", ["a", "b"]), "b")
+        result = convert_strings(array, "T")
+        assert ma.isMaskedArray(result)
+        assert result.mask.tolist() == [False, True]
+
+    def test_non_string_array_returned_as_same_object(self):
+        array = np.arange(3)
+        assert convert_strings(array, "T") is array
+
+    def test_unchanged_string_array_returned_as_same_object(self):
+        array = _strings("T", ["a"])
+        assert convert_strings(array, "T") is array
+
+    def test_list_of_arrays_returns_list(self):
+        arrays = [_strings("U", ["a"]), _strings("O", ["b"])]
+        result = convert_strings(arrays, "T")
+        assert type(result) is list
+        assert [r.dtype for r in result] == [np.dtype("T")] * 2
+
+    def test_tuple_of_arrays_returns_tuple(self):
+        result = convert_strings((_strings("U", ["a"]),), "T")
+        assert type(result) is tuple
+
+    def test_generator_of_arrays_returns_list(self):
+        result = convert_strings((a for a in [_strings("U", ["a"])]), "T")
+        assert type(result) is list
+
+    def test_mixed_cube_and_array_iterable(self):
+        cube = make_cube("U")
+        result = convert_strings([cube, _strings("U", ["a"])], "T")
+        assert result[0].dtype == np.dtype("T")
+        assert result[1].dtype == np.dtype("T")
+
+    def test_in_place_with_bare_array_rejected(self):
+        with pytest.raises(ValueError, match="in_place=True cannot be used"):
+            convert_strings(_strings("U", ["a"]), "T", in_place=True)
+
+    def test_in_place_mixed_iterable_rejected_before_changes(self):
+        cube = make_cube("U")
+        with pytest.raises(ValueError, match="in_place=True cannot be used"):
+            convert_strings([cube, _strings("U", ["a"])], "T", in_place=True)
+        assert cube.dtype == np.dtype("U3")
