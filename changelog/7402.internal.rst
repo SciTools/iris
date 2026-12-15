@@ -1,0 +1,4 @@
+:user:`syahra712` made the shapefile geometry-transform test compare its
+expected output with a tolerance, so it no longer fails on PROJ versions that
+differ in the last bits of the projected coordinates. (:issue:`6805`,
+:pull:`7402`)
