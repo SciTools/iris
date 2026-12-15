@@ -3244,6 +3244,7 @@ def convert_strings(
         ``numpy.dtype(object)``. Must have kind ``O``, ``T`` or ``U``.
         Arrays are cast with :meth:`numpy.ndarray.astype` semantics, so a
         fixed-width target such as ``"U5"`` can truncate longer strings.
+        An unsized ``"U"`` is a special mode, see Notes.
         Default is ``None``, which keeps each array's dtype.
     fill_masked : str, optional
         Value used in place of masked string elements. It is applied after
@@ -3272,6 +3273,22 @@ def convert_strings(
     Fixed-width ``U`` arrays drop trailing NUL characters when read back, so
     a fill value of ``"\\0"`` reads as an empty string in that dtype. Use
     ``T`` or ``O`` to keep it.
+
+    **Unsized ``"U"`` is a special mode.** When *as_type* is ``"U"`` with no
+    length, each array is scanned on its own, and its width is set to its
+    longest element. The resulting dtypes can therefore differ between arrays,
+    so a cube's data and its coordinates may end up with different widths. If
+    *fill_masked* is longer than that width, the width is widened to fit it.
+    An array that is already fixed-width ``U`` keeps its dtype, and a result is
+    never narrower than one character. This matches the typical behaviour of
+    :meth:`numpy.ndarray.astype`, except that data of dtype ``T`` is handled in
+    the same way as dtype "O".
+
+    .. warning::
+
+        For a lazy array in this mode, every chunk is computed to find the
+        longest element. This can be slow and memory-hungry for large dask
+        arrays. However, the original source array remains lazy and is not "realised".
 
     Examples
     --------

@@ -41,6 +41,59 @@ def _resolve_string_dtype(as_type: DTypeLike | None) -> np.dtype | None:
     return dtype
 
 
+def _longest_length(values: np.ndarray) -> int:
+    """Return the length of the longest element of a string array, or 0."""
+    if values.size == 0:
+        return 0
+    if values.dtype.kind == "O":
+        return int(np.frompyfunc(len, 1, 1)(values).max())
+    return int(np.strings.str_len(values).max())
+
+
+def _dask_longest_length(array: da.Array) -> int:
+    """Scan every chunk of a lazy string array for its longest element.
+
+    Only the scalar result is kept. The array itself is not changed.
+    """
+
+    def block_longest(block: ArrayLike) -> np.ndarray:
+        length = _longest_length(np.asarray(ma.getdata(block)))
+        return np.full((1,) * np.ndim(block), length, dtype=np.int64)
+
+    counts = array.map_blocks(
+        block_longest,
+        chunks=tuple((1,) * n for n in array.numblocks),
+        dtype=np.int64,
+    )
+    return int(counts.max().compute())
+
+
+def _resolve_array_dtype(
+    array: ArrayLike, dtype: np.dtype | None, fill_masked: str | None
+) -> np.dtype | None:
+    """Return the dtype to cast one array to, or ``None`` to keep its dtype.
+
+    An unsized ``U`` target is resolved for each array separately. An array
+    that is already fixed-width ``U`` keeps its dtype. Otherwise the width is
+    the longest element, or the length of *fill_masked* if that is longer,
+    with a minimum of 1.
+    """
+    if dtype is None:
+        return None
+    if dtype.kind != "U" or dtype.itemsize:
+        return dtype
+    if array.dtype.kind == "U" and array.dtype.itemsize:
+        return None
+
+    if is_lazy_data(array):
+        longest = _dask_longest_length(array)
+    else:
+        longest = _longest_length(np.asarray(ma.getdata(array)))
+    if fill_masked is not None:
+        longest = max(longest, len(fill_masked))
+    return np.dtype(f"U{max(longest, 1)}")
+
+
 def _convert_string_array(
     array: ArrayLike, dtype: np.dtype | None, fill_masked: str | None
 ) -> ArrayLike:
@@ -49,8 +102,9 @@ def _convert_string_array(
         return array
 
     result = array
-    if dtype is not None and result.dtype != dtype:
-        result = result.astype(dtype)
+    target = _resolve_array_dtype(array, dtype, fill_masked)
+    if target is not None and result.dtype != target:
+        result = result.astype(target)
 
     if fill_masked is not None:
         # Lazy fixed-width dtypes may report a width of zero, which is skipped.

@@ -547,3 +547,81 @@ class TestBareArrays:
         with pytest.raises(ValueError, match="in_place=True cannot be used"):
             convert_strings([cube, _strings("U", ["a"])], "T", in_place=True)
         assert cube.dtype == np.dtype("U3")
+
+
+class TestUnsizedUnicode:
+    def test_object_array_width_is_longest_element(self):
+        array = np.array(["a", "bbb", "cc"], dtype=object)
+        result = convert_strings(array, "U")
+        assert result.dtype == np.dtype("U3")
+        assert result.tolist() == ["a", "bbb", "cc"]
+
+    def test_stringdtype_array_width_is_longest_element(self):
+        # NumPy cannot cast T to unsized U, so the width must be found here.
+        array = np.array(["a", "bbbb"], dtype=np.dtypes.StringDType())
+        result = convert_strings(array, "U")
+        assert result.dtype == np.dtype("U4")
+        assert result.tolist() == ["a", "bbbb"]
+
+    def test_fixed_width_unicode_keeps_its_dtype(self):
+        array = np.array(["a", "b"], dtype="U10")
+        result = convert_strings(array, "U")
+        assert result.dtype == np.dtype("U10")
+
+    def test_all_empty_strings_give_width_one(self):
+        array = np.array(["", ""], dtype=object)
+        assert convert_strings(array, "U").dtype == np.dtype("U1")
+
+    def test_empty_array_gives_width_one(self):
+        array = np.array([], dtype=object)
+        assert convert_strings(array, "U").dtype == np.dtype("U1")
+
+    def test_masked_underlying_value_counts(self):
+        array = ma.masked_array(np.array(["a", "bbb"], dtype=object), [False, True])
+        result = convert_strings(array, "U")
+        assert result.dtype == np.dtype("U3")
+
+    def test_fill_masked_widens_width(self):
+        array = ma.masked_array(np.array(["a", "b"], dtype=object), [False, True])
+        result = convert_strings(array, "U", fill_masked="missing")
+        assert result.dtype == np.dtype("U7")
+        assert result.tolist() == ["a", "missing"]
+
+    def test_matches_numpy_astype_for_object_arrays(self):
+        array = np.array(["ab", "c", "defg"], dtype=object)
+        assert convert_strings(array, "U").dtype == array.astype("U").dtype
+
+    def test_matches_numpy_astype_for_fixed_unicode_arrays(self):
+        array = np.array(["ab", "c"], dtype="U5")
+        assert convert_strings(array, "U").dtype == array.astype("U").dtype
+
+    def test_each_array_gets_its_own_width(self):
+        arrays = [np.array(["a"], dtype=object), np.array(["bbbbb"], dtype=object)]
+        result = convert_strings(arrays, "U")
+        assert [r.dtype for r in result] == [np.dtype("U1"), np.dtype("U5")]
+
+    def test_cube_and_components_get_different_widths(self):
+        cube = Cube(np.array(["a", "bb"], dtype=object), long_name="labels")
+        cube.add_aux_coord(
+            AuxCoord(np.array(["longer", "x"], dtype=object), long_name="name"), 0
+        )
+        result = convert_strings(cube, "U")
+        assert result.dtype == np.dtype("U2")
+        assert result.coord("name").dtype == np.dtype("U6")
+
+    def test_lazy_object_array_scanned_and_stays_lazy(self):
+        array = da.from_array(np.array(["a", "bbb", "cc", "dddd"], dtype=object), 2)
+        result = convert_strings(array, "U")
+        assert is_lazy_data(result)
+        assert result.dtype == np.dtype("U4")
+        assert result.compute().tolist() == ["a", "bbb", "cc", "dddd"]
+        assert is_lazy_data(array)
+
+    def test_empty_lazy_array_gives_width_one(self):
+        array = da.from_array(np.array([], dtype=object), chunks=2)
+        assert convert_strings(array, "U").dtype == np.dtype("U1")
+
+    def test_lazy_source_is_not_realised_during_scan(self):
+        array = da.from_array(np.array(["a", "bbb"], dtype=object), 1)
+        convert_strings(array, "U")
+        assert is_lazy_data(array)

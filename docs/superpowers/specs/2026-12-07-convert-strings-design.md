@@ -86,9 +86,19 @@ types raise an error. `None` leaves each candidate array's dtype unchanged.
    error rather than being truncated.
 5. Fixed-width casts follow NumPy behavior for existing values. A target such
    as `"U5"` can truncate longer strings, so callers must choose a width that
-   fits their data. The helper does not scan lazy arrays to calculate a width.
+   fits their data.
 6. Real and lazy arrays are supported. Conversion and filling preserve
-   laziness and do not compute array values.
+   laziness. The only exception is the unsized `"U"` mode in rule 10, which
+   computes lazy arrays to find their width without replacing them.
+10. Unsized `as_type="U"` is a special mode. Each candidate array is resolved
+    on its own. A fixed-width `U` array keeps its dtype. Any other array gets
+    width `max(longest element, len(fill_masked))`, with a minimum of 1, so
+    different arrays can have different dtypes. Masked elements count by their
+    underlying value. Lazy arrays are scanned chunk by chunk, but only the
+    scalar result is kept, and the source is not realised. For `O` and `U`
+    input this matches `numpy.ndarray.astype("U")`. For `T` input NumPy cannot
+    cast, so the helper computes the width itself. The public docstring warns
+    that large dask arrays are computed.
 7. With `in_place=False`, copy only objects and payloads that need
    modification. Return unchanged cubes and components by identity. Within a
    modified cube, copy only components that need modification; share unchanged
