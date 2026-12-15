@@ -218,66 +218,7 @@ def convert_strings(
     | Iterable[Cube]
     | Iterable[Coord | CellMeasure | AncillaryVariable]
 ):
-    r"""Convert string-valued arrays on cubes and their components.
-
-    Processes the data of each :class:`~iris.cube.Cube`, the points and bounds
-    of each :class:`~iris.coords.Coord`, and the data of each
-    :class:`~iris.coords.CellMeasure` and :class:`~iris.coords.AncillaryVariable`.
-    Metadata labels and factory-derived coordinates are not processed.
-
-    Only arrays with dtype kind ``O``, ``T`` or ``U`` are converted. Arrays
-    with other dtype kinds are passed through unchanged, even when *as_type*
-    is set. Object arrays must contain only Python strings; their contents
-    are not checked.
-
-    Masked string arrays keep their masks unless *fill_masked* is given. When
-    it is, masked elements are replaced and the result is a plain, unmasked
-    array. Lazy arrays stay lazy, and no values are computed.
-
-    Parameters
-    ----------
-    cubes_or_components : Cube or Coord or CellMeasure or AncillaryVariable or iterable
-        A single object, or an iterable of objects of these types.
-    as_type : dtype-like, optional
-        The target string dtype, for example ``"U20"``, ``"T"`` or
-        ``numpy.dtype(object)``. Must have kind ``O``, ``T`` or ``U``.
-        Arrays are cast with :meth:`numpy.ndarray.astype` semantics, so a
-        fixed-width target such as ``"U5"`` can truncate longer strings.
-        Default is ``None``, which keeps each array's dtype.
-    fill_masked : str, optional
-        Value used in place of masked string elements. It is applied after
-        the cast, so it must fit the resulting dtype. A fill that is too
-        long for a fixed-width ``U`` dtype raises :exc:`ValueError`.
-    in_place : bool, default False
-        If ``False``, return new objects. Only modified cubes and components
-        are copied. Unchanged ones are returned as the same objects, and a
-        modified cube shares its unchanged components with the input. If
-        ``True``, modify the supplied objects and return them. Components
-        shared between cubes are changed for all of those cubes.
-
-    Returns
-    -------
-    Cube or Coord or CellMeasure or AncillaryVariable or list
-        A single object if a single object was given. For an iterable, the
-        same container type is returned for :class:`~iris.cube.CubeList`,
-        :class:`list` and :class:`tuple`. Other iterables, including
-        generators, are returned as a :class:`list`.
-
-    Notes
-    -----
-    Fixed-width ``U`` arrays drop trailing NUL characters when read back, so
-    a fill value of ``"\\0"`` reads as an empty string in that dtype. Use
-    ``T`` or ``O`` to keep it.
-
-    Examples
-    --------
-    ::
-
-        cubes = convert_strings(cubes, "T")
-        convert_strings(cubes, "U20", in_place=True)
-        convert_strings(cubes, fill_masked="\\0", in_place=True)
-        coord = convert_strings(cube.coord("expt"), "U5", fill_masked="\\0")
-    """
+    """Implement :func:`iris.util.convert_strings`."""
     from iris.coords import AncillaryVariable, CellMeasure, Coord
     from iris.cube import Cube
 
