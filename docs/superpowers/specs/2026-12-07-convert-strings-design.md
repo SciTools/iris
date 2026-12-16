@@ -31,31 +31,21 @@ as the default.
 ## Proposed API
 
 ```python
+# Type aliases, defined under TYPE_CHECKING in iris.util:
+_ConvertibleArray: TypeAlias = numpy.ndarray | dask.array.Array
+_ConvertibleItem: TypeAlias = (
+    Cube | Coord | CellMeasure | AncillaryVariable | _ConvertibleArray
+)
+_ConvertStringsInput: TypeAlias = _ConvertibleItem | Iterable[_ConvertibleItem]
+
+
 def convert_strings(
-    cubes_or_components: (
-        Cube
-        | Coord
-        | CellMeasure
-        | AncillaryVariable
-        | numpy.ndarray
-        | dask.array.Array
-        | Iterable[Cube]
-        | Iterable[Coord | CellMeasure | AncillaryVariable | numpy.ndarray | dask.array.Array]
-    ),
+    cubes_or_components: _ConvertStringsInput,
     as_type: numpy.typing.DTypeLike | None = None,
     *,
     fill_masked: str | None = None,
     in_place: bool = False,
-) -> (
-    Cube
-    | Coord
-    | CellMeasure
-    | AncillaryVariable
-    | numpy.ndarray
-    | dask.array.Array
-    | Iterable[Cube]
-    | Iterable[Coord | CellMeasure | AncillaryVariable | numpy.ndarray | dask.array.Array]
-):
+) -> _ConvertStringsInput:
     ...
 ```
 

@@ -42,6 +42,8 @@ import iris.exceptions
 import iris.warnings
 
 if TYPE_CHECKING:
+    from typing import TypeAlias
+
     import cartopy
     from numpy.typing import ArrayLike, DTypeLike
     import pyproj
@@ -49,6 +51,12 @@ if TYPE_CHECKING:
 
     from iris.coords import AncillaryVariable, CellMeasure, Coord
     from iris.cube import Cube, CubeList
+
+    _ConvertibleArray: TypeAlias = np.ndarray | da.Array
+    _ConvertibleItem: TypeAlias = (
+        Cube | Coord | CellMeasure | AncillaryVariable | _ConvertibleArray
+    )
+    _ConvertStringsInput: TypeAlias = _ConvertibleItem | Iterable[_ConvertibleItem]
 
 
 def broadcast_to_shape(array, shape, dim_map, chunks=None):
@@ -3194,30 +3202,12 @@ CML_SETTINGS: CMLSettings = CMLSettings()
 
 
 def convert_strings(
-    cubes_or_components: (
-        Cube
-        | Coord
-        | CellMeasure
-        | AncillaryVariable
-        | np.ndarray
-        | da.Array
-        | Iterable[Cube]
-        | Iterable[Coord | CellMeasure | AncillaryVariable | np.ndarray | da.Array]
-    ),
+    cubes_or_components: _ConvertStringsInput,
     as_type: DTypeLike | None = None,
     *,
     fill_masked: str | None = None,
     in_place: bool = False,
-) -> (
-    Cube
-    | Coord
-    | CellMeasure
-    | AncillaryVariable
-    | np.ndarray
-    | da.Array
-    | Iterable[Cube]
-    | Iterable[Coord | CellMeasure | AncillaryVariable | np.ndarray | da.Array]
-):
+) -> _ConvertStringsInput:
     r"""Convert string-valued arrays on cubes, components and bare arrays.
 
     Processes the data of each :class:`~iris.cube.Cube`, the points and bounds
