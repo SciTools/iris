@@ -1,3 +1,4 @@
 :user:`trexfeathers` fixed some minor issues with the pull request template - 
-a broken link to benchmark documentation, and better formatting for the list
+corrected a link to benchmark documentation, and added better formatting for 
+the list
 of available triggers.
