@@ -551,6 +551,51 @@ class TestAggregator_mdtol_keyword:
         t = ma.array(2.5, mask=True)
         _shared_utils.assert_masked_array_almost_equal(collapsed.data, t)
 
+    @pytest.mark.parametrize(
+        "aggregator", [iris.analysis.VARIANCE, iris.analysis.STD_DEV]
+    )
+    @pytest.mark.parametrize("multi_axis", [False, True])
+    @pytest.mark.parametrize("ddof", [0, 1])
+    @pytest.mark.parametrize("mdtol", [0.25, 0.5, 0.75, 1.0])
+    def test_lazy_statistic_preserves_masks(self, aggregator, multi_axis, ddof, mdtol):
+        data = ma.array(
+            [[0, 1, 2, 3], [4, 2, 6, 5], [8, 3, 10, 9], [12, 4, 14, 11]],
+            mask=[
+                [False, False, True, False],
+                [True, False, True, False],
+                [True, False, True, True],
+                [True, False, True, True],
+            ],
+            dtype=float,
+        )
+        dims = ["sample", "cell"]
+        coords_to_collapse = ["sample"]
+        chunks = (2, 2)
+        if multi_axis:
+            data = data.reshape(2, 2, 4).transpose(0, 2, 1)
+            dims.append("sample2")
+            coords_to_collapse.append("sample2")
+            chunks = (1, 2, 1)
+
+        cube = iris.cube.Cube(da.from_array(data, chunks=chunks))
+        for axis, name in enumerate(dims):
+            points = np.arange(data.shape[axis])
+            bounds = points[:, None] + [-0.5, 0.5]
+            coord = iris.coords.DimCoord(points, bounds=bounds, long_name=name)
+            cube.add_dim_coord(coord, axis)
+
+        collapsed = cube.collapsed(
+            coords_to_collapse, aggregator, ddof=ddof, mdtol=mdtol
+        )
+        assert collapsed.has_lazy_data()
+        valid_counts = np.array([1, 4, 0, 2])
+        expected_mask = (valid_counts <= ddof) | (1 - valid_counts / 4 > mdtol)
+        variations = np.array([0, 5 / (4 - ddof), 0, 2 / (2 - ddof)])
+        if aggregator is iris.analysis.STD_DEV:
+            variations = np.sqrt(variations)
+        expected = ma.array(variations, mask=expected_mask)
+        _shared_utils.assert_masked_array_almost_equal(collapsed.data, expected)
+
 
 class TestAggregators:
     @pytest.fixture(autouse=True)
