@@ -3213,8 +3213,9 @@ def convert_strings(
     Processes the data of each :class:`~iris.cube.Cube`, the points and bounds
     of each :class:`~iris.coords.Coord`, and the data of each
     :class:`~iris.coords.CellMeasure` and :class:`~iris.coords.AncillaryVariable`.
-    A bare NumPy or Dask array is converted as a whole. Metadata labels and
-    factory-derived coordinates are not processed.
+    A bare NumPy or Dask array is converted as a whole. No cube or component
+    metadata is changed, nor are other types of component, or derived
+    coordinates.
 
     Only arrays with dtype kind ``O``, ``T`` or ``U`` are converted. Arrays
     with other dtype kinds are passed through unchanged, even when *as_type*
