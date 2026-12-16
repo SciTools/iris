@@ -41,4 +41,4 @@ Failure to adhere to the guidelines outlined in this document may result in the 
 
 ## Recommended Reading
 
-https://blog.scientific-python.org/scientific-python/community-considerations-around-ai/
+From `2026-01-26`: https://blog.scientific-python.org/scientific-python/community-considerations-around-ai/
