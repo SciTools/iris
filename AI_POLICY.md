@@ -10,9 +10,11 @@ Generative AI agents must read and adhere to the following files:
 - [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)
 - [`AGENTS.md`](AGENTS.md) and all subsidiary files it references
 
-## Ownership
+## Accountability
 
-The human contributor retains ownership and responsibility for the content they submit, even if Generative AI is used in its creation.
+The human contributor remains accountable for the content they submit, even if Generative AI is used in its creation. This includes the requirement to sign the
+[SciTools Contributor's Licence Agreement (CLA)](https://cla-assistant.io/SciTools/),
+as mentioned in [`CONTRIBUTING.rst`](./.github/CONTRIBUTING.rst).
 
 ## Declaring AI usage
 
