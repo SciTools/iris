@@ -37,14 +37,11 @@ from iris.fileformats.cf import _dask_locks
 from iris.fileformats.cf.dataset import CFDataset, CFDatasetVariable
 import iris.warnings
 
-from . import _bytecoding_datasets, _thread_safe_nc
+from . import _EMULATED_DATA_ARRAY, _bytecoding_datasets, _thread_safe_nc
 
 #: What ``netCDF4.Variable.chunking()`` answers for an unchunked variable.
 #: ``None`` means the same thing, and arrives from non-version-4 files.
 _CONTIGUOUS = "contiguous"
-
-#: The member an ncdata emulating variable carries instead of file storage.
-_EMULATED_DATA_ARRAY = "_data_array"
 
 #: What the deprecation warning names in place of each netCDF4 variable
 #: member. A member with no CF equivalent is absent, and gets the general

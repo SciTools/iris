@@ -27,7 +27,7 @@ from iris._lazy_data import as_concrete_data
 
 #: Python executable used by :func:`run_function_elsewhere`, set via env
 #:  variable of same name. Must be path of Python within an environment that
-#:  includes this repo (including dependencies and test modules) and Mule.
+#:  includes this repo (including dependencies and test modules).
 try:
     DATA_GEN_PYTHON = environ["DATA_GEN_PYTHON"]
     _ = check_output([DATA_GEN_PYTHON, "-c", "a = True"])

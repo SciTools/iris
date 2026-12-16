@@ -1,0 +1,5 @@
+:user:`rcomer` added the `sphinx-linkcode extension`_ to create links from the
+API documentation for most Iris objects to their source code on GitHub.
+
+.. _sphinx-linkcode extension:
+   https://www.sphinx-doc.org/en/master/usage/extensions/linkcode.html

@@ -24,6 +24,10 @@ import iris.config
 # Note: *must* be done before importing from submodules, as they also use this !
 logger: logging.Logger = iris.config.get_logger(__name__, propagate=True)
 
+# Note: the member an ncdata emulating variable carries instead of file storage.
+# Defined here, before the submodule imports, as they also use this.
+_EMULATED_DATA_ARRAY = "_data_array"
+
 # Note: these probably shouldn't be public, but for now they are.
 from .._nc_load_rules.helpers import UnknownCellMethodWarning, parse_cell_methods
 from ._bytecoding_datasets import (

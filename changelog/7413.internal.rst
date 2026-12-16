@@ -1,0 +1,3 @@
+:user:`trexfeathers` removed the deprecated `nodefaults` channel from the conda
+environment YAML files. Conda will no longer implicitly use the defaults, so
+specifying `conda-forge` only is sufficient.

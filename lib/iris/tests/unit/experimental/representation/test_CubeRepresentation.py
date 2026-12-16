@@ -5,6 +5,7 @@
 """Unit tests for the `iris.cube.CubeRepresentation` class."""
 
 from html import escape
+import re
 
 import numpy as np
 import pytest
@@ -646,3 +647,18 @@ class Test_repr_html:
         assert included in self.result
         not_included = "Auxiliary coordinates"
         assert not_included not in self.result
+
+
+def test_repr_html_table_fits_content():
+    """Table sized to its content, not cut off.
+
+    Long cell text was cut off by the 125px header cap and
+    non-wrapping cells. See issue 6488.
+    """
+    cube = Cube(np.zeros((2, 3)), long_name="test")
+    result = CubeRepresentation(cube).repr_html()
+    assert "width: max-content" in result
+    # No fixed pixel width cap; max-width: 100% on the table is fine.
+    assert not re.search(r"max-width:\s*\d+px", result)
+    assert "text-align: left" in result
+    assert "white-space: pre-wrap" in result

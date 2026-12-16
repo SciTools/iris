@@ -98,18 +98,6 @@ def _prep_data_gen_env() -> None:
                 _subprocess_runner(["git", "clone", clone_source, str(clone_dir)])
             return clone_dir
 
-        echo("Installing Mule into data generation environment ...")
-        mule_dir = clone_resource("mule", "https://github.com/MetOffice/mule.git")
-        _subprocess_runner(
-            [
-                str(data_gen_python),
-                "-m",
-                "pip",
-                "install",
-                str(mule_dir / "mule"),
-            ]
-        )
-
         test_data_var = "OVERRIDE_TEST_DATA_REPOSITORY"
         if test_data_var not in environ:
             echo("Installing iris-test-data into data generation environment ...")
