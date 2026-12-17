@@ -212,11 +212,11 @@ class TestFillMasked:
         assert ma.isMaskedArray(result.core_data())
 
     @requires_numpy_2
-    def test_nul_fill_kept_by_object_and_stringdtype(self):
-        for kind in ("O", "T"):
-            data = ma.masked_array(_strings(kind, ["a", "b"]), mask=[True, False])
-            result = convert_strings(Cube(data), fill_masked="\0")
-            assert result.data.tolist() == ["\0", "b"]
+    @pytest.mark.parametrize("kind", ["O", "T"])
+    def test_nul_fill_kept_by_object_and_stringdtype(self, kind):
+        data = ma.masked_array(_strings(kind, ["a", "b"]), mask=[True, False])
+        result = convert_strings(Cube(data), fill_masked="\0")
+        assert result.data.tolist() == ["\0", "b"]
 
     def test_nul_fill_lost_in_fixed_width(self):
         # NumPy strips trailing NULs from fixed-width 'U' values on readback.
