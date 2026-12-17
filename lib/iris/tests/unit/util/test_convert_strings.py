@@ -31,6 +31,8 @@ def _strings(kind, values):
         result = array
     elif kind == "O":
         result = array.astype(object)
+    elif kind == "S":
+        result = array.astype("S3")
     else:
         result = array.astype(np.dtypes.StringDType())
     return result
@@ -571,6 +573,56 @@ class TestBareArrays:
         with pytest.raises(ValueError, match="in_place=True cannot be used"):
             convert_strings([cube, _strings("U", ["a"])], "T", in_place=True)
         assert cube.dtype == np.dtype("U3")
+
+
+class TestScalarAndDataless:
+    @pytest.mark.parametrize("kind", [*STRING_KINDS, "S"])
+    def test_scalar_array_cast_like_dimensioned(self, kind):
+        scalar = _strings(kind, "abc").reshape(())
+        result = convert_strings(scalar, "U")
+        assert result.shape == ()
+        assert result.dtype == np.dtype("U3")
+        assert result.item() == "abc"
+
+    def test_scalar_masked_array_filled(self):
+        scalar = ma.masked_array(np.array("abc", dtype=object), mask=True)
+        result = convert_strings(scalar, "U", fill_masked="xy")
+        assert result.shape == ()
+        assert result.item() == "xy"
+
+    def test_bytes_array_converted_to_unicode_by_default(self):
+        array = np.array([b"abc", b"de"])
+        result = convert_strings(array)
+        assert result.dtype == np.dtype("U3")
+        assert result.tolist() == ["abc", "de"]
+
+    def test_masked_bytes_array_filled(self):
+        array = ma.masked_array(np.array([b"abc", b"de"]), mask=[False, True])
+        result = convert_strings(array, fill_masked="zz")
+        assert result.tolist() == ["abc", "zz"]
+
+    def test_dataless_cube_stays_dataless(self):
+        cube = Cube(shape=(2, 3), long_name="dataless")
+        cube.add_aux_coord(AuxCoord(np.array(["p", "q", "r"]), long_name="n"), 1)
+        result = convert_strings(cube, "O")
+        assert result.is_dataless()
+        assert result.shape == (2, 3)
+        assert result.coord("n").dtype == np.dtype("O")
+
+    def test_dataless_cube_unchanged_returned_by_identity(self):
+        cube = Cube(shape=(2, 3), long_name="dataless")
+        cube.add_aux_coord(AuxCoord(np.array([1, 2, 3]), long_name="n"), 1)
+        assert convert_strings(cube, "U") is cube
+
+    def test_dataless_cube_in_place(self):
+        cube = Cube(shape=(2, 3), long_name="dataless")
+        cube.add_aux_coord(
+            AuxCoord(np.array(["p", "q", "r"], dtype=object), long_name="n"), 1
+        )
+        result = convert_strings(cube, "U", in_place=True)
+        assert result is cube
+        assert cube.is_dataless()
+        assert cube.coord("n").dtype == np.dtype("U1")
 
 
 class TestUnsizedUnicode:

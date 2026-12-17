@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from iris.cube import Cube
 
 
-_STRING_DTYPE_KINDS = ("O", "T", "U")
+_STRING_DTYPE_KINDS = ("O", "S", "T", "U")
 
 
 def _resolve_string_dtype(as_type: DTypeLike | None) -> np.dtype | None:
@@ -34,7 +34,7 @@ def _resolve_string_dtype(as_type: DTypeLike | None) -> np.dtype | None:
         result = np.dtype(as_type)
         if result.kind not in _STRING_DTYPE_KINDS:
             msg = (
-                "Expected a string dtype (kind 'O', 'T' or 'U') for 'as_type', "
+                "Expected a string dtype (kind 'O', 'T', 'S' or 'U') for 'as_type', "
                 f"got {result!r}."
             )
             raise ValueError(msg)
@@ -44,6 +44,7 @@ def _resolve_string_dtype(as_type: DTypeLike | None) -> np.dtype | None:
 def _longest_length(values: np.ndarray) -> int:
     """Return the length of the longest element of a string array, or 0."""
     result = 0
+    values = values.ravel()
     if values.size:
         if values.dtype.kind == "O":
             result = int(np.frompyfunc(len, 1, 1)(values).max())
@@ -103,7 +104,11 @@ def _convert_string_array(
     """Cast and fill a single array, returning the same object if unchanged."""
     result = array
     if array.dtype.kind in _STRING_DTYPE_KINDS:
-        target = _resolve_array_dtype(array, dtype, fill_masked)
+        target = dtype
+        if target is None and array.dtype.kind == "S":
+            # Bytes arrays are converted to the Unicode type, as Iris saves them.
+            target = np.dtype("U")
+        target = _resolve_array_dtype(array, target, fill_masked)
         if target is not None and result.dtype != target:
             result = result.astype(target)
 
@@ -195,7 +200,8 @@ def _convert_cube(
     from iris.cube import Cube
 
     old_data = cube.core_data()
-    new_data = _convert_string_array(old_data, dtype, fill_masked)
+    dataless = cube.is_dataless()
+    new_data = None if dataless else _convert_string_array(old_data, dtype, fill_masked)
 
     dim_pairs = [(coord, cube.coord_dims(coord)) for coord in cube.dim_coords]
     aux_pairs = [(coord, cube.coord_dims(coord)) for coord in cube.aux_coords]
@@ -233,6 +239,7 @@ def _convert_cube(
         else:
             new_cube = Cube(
                 new_data,
+                shape=cube.shape if dataless else None,
                 dim_coords_and_dims=[(new, dims) for _, new, dims in dim_results],
                 aux_coords_and_dims=[(new, dims) for _, new, dims in aux_results],
                 cell_measures_and_dims=[
