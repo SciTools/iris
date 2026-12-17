@@ -168,7 +168,7 @@ class TestFillMasked:
         data = ma.masked_array(_strings(kind, ["a", "b"]), mask=[False, True])
         cube = Cube(data)
         result = convert_strings(cube, fill_masked="?")
-        assert not isinstance(result.core_data(), ma.MaskedArray)
+        assert not np.ma.isMaskedArray(result.core_data())
         assert result.data.tolist() == ["a", "?"]
 
     def test_fill_applies_after_cast(self):
