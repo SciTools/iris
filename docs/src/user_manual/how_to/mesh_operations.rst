@@ -456,6 +456,15 @@ creating any associated :class:`~iris.cube.Cube`\s:
             long_name: 'my_mesh'
             var_name: 'my_mesh'
 
+.. testcleanup:: ugrid_operations
+
+    import pathlib
+
+    for filename in ("my_cubelist.nc", "my_mesh.nc"):
+        path = pathlib.Path(filename)
+        if path.exists():
+            path.unlink()
+
 Plotting
 --------
 .. |tagline: plotting| replace:: |different| - plot with GeoVista
