@@ -379,7 +379,13 @@ class ZarrDatasetVariable(CFDatasetVariable):
 
     @property
     def dtype(self) -> np.dtype:
-        """The array's stored data type."""
+        """The array's data type. Zarr's variable-length string reads as ``O``.
+
+        Zarr holds text in a ``string`` type, which numpy reports as kind
+        ``T``. Iris loads that as object (``O``) arrays of Python strings.
+        """
+        if self._array.dtype.kind == "T":
+            return np.dtype(object)
         return self._array.dtype
 
     @property
@@ -432,7 +438,7 @@ class ZarrDatasetVariable(CFDatasetVariable):
 
     def __getitem__(self, keys) -> np.ndarray:
         """Return the indexed portion of the array's data."""
-        return self._array[keys]
+        return _as_loaded(self._array[keys])
 
     def __setitem__(self, keys, values) -> None:
         """Write `values` into the indexed portion of the array.
@@ -482,6 +488,19 @@ class ZarrDatasetVariable(CFDatasetVariable):
             )
             raise ValueError(message)
 
+        if self.dtype.kind == "O":
+            # Checked per write, so a lazy source is only read as far as it is
+            # streamed: the whole array is never scanned before the save.
+            for element in np.ravel(values):
+                if not isinstance(element, str):
+                    message = (
+                        f"Cannot write {element!r} (a {type(element).__name__}) "
+                        f"into the Zarr string array {self.name!r}. A string "
+                        "array holds only Python str elements, so convert the "
+                        "data to strings before saving."
+                    )
+                    raise ValueError(message)
+
         packed = _encode.pack(
             values,
             self._attributes.get("scale_factor"),
@@ -527,7 +546,7 @@ class ZarrDatasetVariable(CFDatasetVariable):
 
         if self.size * self.dtype.itemsize < cf_loader._LAZYVAR_MIN_BYTES:
             # A lazy array would cost more memory AND more time to access.
-            result = np.asanyarray(self._array[...])
+            result = _as_loaded(np.asanyarray(self._array[...]))
             if decoding:
                 result = _decode.mask_and_scale(result, **parameters)
         else:
@@ -578,6 +597,12 @@ class ZarrDatasetVariable(CFDatasetVariable):
                 dims_fixed=(True,) * self.ndim,
                 cache_key=self.cache_key,
             )
+            if self._array.dtype.kind == "T":
+                result = result.map_blocks(
+                    _as_loaded,
+                    dtype=self.dtype,
+                    meta=np.empty((0,) * self.ndim, dtype=self.dtype),
+                )
 
             if decoding:
                 # `partial` rather than `**parameters` on the `map_blocks`
@@ -773,6 +798,17 @@ def existing_name_message(name: str, location: str) -> str:
         "already holds something of that name, and Iris neither "
         "overwrites nor merges into one."
     )
+
+
+def _as_loaded(block: np.ndarray) -> np.ndarray:
+    """Return stored text as the object array of Python strings Iris loads.
+
+    A Zarr ``string`` array comes back from zarr-python as numpy kind ``T``.
+    Every other array is returned unchanged.
+    """
+    if block.dtype.kind == "T":
+        return block.astype(object)
+    return block
 
 
 def _storage_fill_value(fill_value, dtype, name: str) -> Any:

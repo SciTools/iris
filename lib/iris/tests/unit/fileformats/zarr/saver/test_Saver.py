@@ -291,7 +291,8 @@ class TestMaskedSaving:
             with Saver(tmp_path / "out.zarr") as saver:
                 saver.write(cube)
         message = str(excinfo.value)
-        assert "string" in message
+        assert "Zarr does not support masked string data" in message
+        assert "convert_strings" in message
         # No advice to pass `fill_value`: `iris.save` offers it for the data
         # variable alone, and this is a coordinate.
         assert "fill_value" not in message

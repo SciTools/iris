@@ -461,10 +461,9 @@ class TestInputsTheDesignImplies:
             "Temperature in °C, naïve grid"
         )
 
-    def test_byte_string_data_saves(self, tmp_path):
-        # Iris supports a cube of fixed-width bytes, and netCDF saves one as
-        # its own character type. A Zarr store holds it too, so nothing may
-        # refuse it on the way in.
+    def test_byte_string_data_saves_as_text(self, tmp_path):
+        # Fixed-width bytes are converted to fixed-length unicode on save, so
+        # they are stored as text and load back as "U" data.
         path = tmp_path / "bytes.zarr"
         letters = iris.cube.Cube(
             np.array([b"a", b"b", b"c"], dtype="S1"),
@@ -473,7 +472,44 @@ class TestInputsTheDesignImplies:
         )
         iris.save(letters, path)
         stored = zarr.open_group(store=path, mode="r")["letters"]
-        np.testing.assert_array_equal(stored[...], letters.data)
+        assert stored.dtype == np.dtype("U1")
+        np.testing.assert_array_equal(stored[...], ["a", "b", "c"])
+
+    @pytest.mark.parametrize("kind", ["O", "T", "U"])
+    def test_string_round_trip_dtypes(self, tmp_path, kind):
+        # "O" and "T" are stored as Zarr 'string', "U" as 'fixed_length_utf32',
+        # and loading returns "O" for 'string' and "U" for 'fixed_length_utf32'.
+        path = tmp_path / "text.zarr"
+        words = ["north", "south", "east"]
+        if kind == "T":
+            data = np.array(words, dtype=object).astype(np.dtypes.StringDType())
+        elif kind == "O":
+            data = np.array(words, dtype=object)
+        else:
+            data = np.array(words)
+        cube = iris.cube.Cube(np.zeros(3), long_name="x", var_name="x")
+        cube.add_aux_coord(
+            iris.coords.AuxCoord(data, long_name="words", var_name="words"), 0
+        )
+        iris.save(cube, path)
+        stored = zarr.open_group(store=path, mode="r")["words"]
+        expected_dtype = np.dtype("U5") if kind == "U" else np.dtype(object)
+        loaded = iris.load_cube(path, "x").coord("words").points
+        assert loaded.dtype == expected_dtype
+        assert loaded.tolist() == words
+        assert stored.dtype.kind == ("U" if kind == "U" else "T")
+
+    def test_lazy_non_string_object_element_is_refused(self, tmp_path):
+        # The check runs as each chunk is streamed, so the error arrives during
+        # the save rather than from a scan of the whole array beforehand.
+        path = tmp_path / "bad.zarr"
+        values = da.from_array(np.array(["a", 1, "c", "d"], dtype=object), chunks=2)
+        cube = iris.cube.Cube(np.zeros(4), long_name="x", var_name="x")
+        cube.add_aux_coord(
+            iris.coords.AuxCoord(values, long_name="words", var_name="words"), 0
+        )
+        with pytest.raises(ValueError, match="str"):
+            iris.save(cube, path)
 
 
 class TestDataless:
