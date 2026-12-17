@@ -146,10 +146,6 @@ def _component_arrays(component: Any) -> dict[str, ArrayLike]:
     return result
 
 
-def _set_component_array(component: Any, name: str, array: ArrayLike) -> None:
-    setattr(component, name, array)
-
-
 # Maps each component array name to the DataManager attribute holding it.
 _DATA_MANAGER_ATTRS = {
     "points": "_values_dm",
@@ -180,7 +176,7 @@ def _convert_component(
     result = component
     if changed and in_place:
         for name, array in changed.items():
-            _set_component_array(component, name, array)
+            setattr(component, name, array)
     elif changed:
         # Replacing each converted array in the memo stops deepcopy from copying
         # the old arrays. Unchanged arrays and other attributes are still copied.
