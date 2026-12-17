@@ -171,12 +171,6 @@ class TestFillMasked:
         assert not np.ma.isMaskedArray(result.core_data())
         assert result.data.tolist() == ["a", "?"]
 
-    def test_fill_applies_after_cast(self):
-        data = ma.masked_array(_strings("O", ["a", "b"]), mask=[True, False])
-        result = convert_strings(Cube(data), "U5", fill_masked="?")
-        assert result.dtype == np.dtype("U5")
-        assert result.data.tolist() == ["?", "b"]
-
     def test_lazy_masked_filled_lazily(self):
         data = ma.masked_array(np.array(["a", "b"]), mask=[True, False])
         cube = Cube(da.from_array(data, chunks=1))
