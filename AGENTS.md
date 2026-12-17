@@ -148,8 +148,7 @@ versions and arguments.
 - Coordinates: `DimCoord` (regular), `AuxCoord` (auxiliary), `CellMeasure`,
   `AncillaryVariable`.
 - Data may be **lazy** (Dask array). Always preserve laziness; never call
-  `.data`
-  unnecessarily inside library code.
+  `.data` unnecessarily inside library code.
 - Operations return **new** Cubes (functional style); do not mutate in place.
 - All metadata must be **CF-convention** compliant.
 
@@ -175,18 +174,6 @@ Version is derived from git tags via `setuptools_scm`. Do not hard-code version
 strings.
 
 
-## Changelog
-
-Changelog fragments live under `changelog/` and are built with towncrier
-via sphinx. See [`changelog/AGENTS.md`](changelog/AGENTS.md) for full rules.
-
-
-## Documentation
-
-Documentation lives under `docs/` and is built with Sphinx. See
-[`docs/AGENTS.md`](docs/AGENTS.md) for full rules.
-
-
 ## Lock-file Maintenance
 
 ```bash
@@ -199,12 +186,12 @@ make lockfiles
 
 ## Posting to GitHub
 
-Open every text you post to GitHub with your model in parentheses, before
-anything else — pull request descriptions, issues, comments, replies and
-inline review comments alike:
+Open every text you post to GitHub with Iris' `Agentic` label and your
+model in parentheses, before anything else — pull request descriptions,
+issues, comments, replies and inline review comments alike:
 
 ```
-(posted by Claude Opus)
+(https://github.com/SciTools/iris/labels/Agentic, posted by Claude Opus)
 ```
 
 Name the model, not its version. This **replaces** any trailing attribution
@@ -222,12 +209,25 @@ Collapsed sections, alerts, permalinks and the shape of a pull request body
 are in [`.github/WRITING.md`](.github/WRITING.md).
 
 
+## AI Policy
+
+[`AI_POLICY.md`](AI_POLICY.md) binds the human you work with. Act on it at
+these points:
+
+- **Before starting work**, read [`CONTRIBUTING`](.github/CONTRIBUTING.rst).
+- **Before working on an issue**, check its labels. If it has
+  `Good First Issue`, stop and tell the human the policy requires discussing
+  it with maintainers first.
+- **When writing a pull request body**, leave "Human one-line summary" empty
+  and tell the human to write it.
+- **When opening an issue or pull request**, add the `Agentic` label. If you
+  lack permission, tell the human a maintainer must add it.
+
+
 ## Pull Request Guidelines
 
 - When creating a pull request a template is provided to ensure all checks are
   considered.
-- This project is configured to use pre-commit, which will ensure some checks
-  are performed automatically.
 - Keep changes focused; avoid unrelated refactors in the same PR.
 - Add or update tests for every change to production code.
 - Ensure a whatsnew fragment is added, see
@@ -281,7 +281,7 @@ afterwards.
 
 - **Discussions**:
   [GitHub Discussions](https://github.com/SciTools/iris/discussions)
-- **Contributing Guide**: [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md)
+- **Contributing Guide**: [.github/CONTRIBUTING.rst](.github/CONTRIBUTING.rst)
 - **Developer Guide**: [docs/src/developers_guide/](docs/src/developers_guide/)
 - **Code of Conduct**: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 
