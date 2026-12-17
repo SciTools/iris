@@ -166,6 +166,13 @@ class TestLoadErrors:
         with pytest.raises(ValueError, match="Iris cannot handle the URI scheme:.*"):
             _ = load_meshes("foo://bar")
 
+    def test_data_scheme_is_not_supported(self):
+        with pytest.raises(ValueError, match="Iris cannot handle the URI scheme: data"):
+            _ = load_meshes("data:application/octet-stream,content")
+
+    def test_empty_uris(self):
+        assert load_meshes([]) == {}
+
     @_shared_utils.skip_data
     def test_non_nc(self, caplog):
         log_regex = r"Ignoring file of a format that holds no mesh:.*"
@@ -215,6 +222,21 @@ class TestsHttp:
         url = "https://foo"
         _ = load_meshes(url)
         self.format_agent_mock.assert_called_with(url, None)
+
+    def test_multiple_schemes_are_grouped_in_sorted_order(self):
+        uris = [
+            "https://example.com/z",
+            "http://example.com/b",
+            "http://example.com/a",
+        ]
+
+        _ = load_meshes(uris)
+
+        assert [call.args[0] for call in self.format_agent_mock.call_args_list] == [
+            "http://example.com/a",
+            "http://example.com/b",
+            "https://example.com/z",
+        ]
 
     def test_mixed_sources(self, tmp_path):
         url = "https://foo"

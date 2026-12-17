@@ -136,6 +136,48 @@ class TestCategoriseUri:
         assert part.endswith("#mode=nczarr,file")
 
 
+class TestGroupUrisByCategory:
+    def test_empty(self):
+        assert iris.io._group_uris_by_category([]) == []
+
+    def test_single_uri_string(self):
+        assert iris.io._group_uris_by_category("https://example.com/data") == [
+            ("https", [("https", "https", "//example.com/data")])
+        ]
+
+    def test_multiple_schemes_are_sorted_and_grouped(self):
+        uris = [
+            "https://example.com/z.nc",
+            "http://example.com/b.nc",
+            "file:///data/a.nc",
+            "http://example.com/a.nc",
+        ]
+
+        assert iris.io._group_uris_by_category(uris) == [
+            ("file", [("file", "file", "///data/a.nc")]),
+            (
+                "http",
+                [
+                    ("http", "http", "//example.com/a.nc"),
+                    ("http", "http", "//example.com/b.nc"),
+                ],
+            ),
+            ("https", [("https", "https", "//example.com/z.nc")]),
+        ]
+
+    def test_fromcdl_object_is_single_input(self):
+        class Dataset:
+            fromcdl = True
+
+            def __iter__(self):
+                yield "https://example.com/ignored"
+
+        dataset = Dataset()
+        assert iris.io._group_uris_by_category(dataset) == [
+            ("data", [("data", "data", dataset)])
+        ]
+
+
 class TestFileFormatPicker:
     def test_known_formats(self, request):
         _shared_utils.assert_string(

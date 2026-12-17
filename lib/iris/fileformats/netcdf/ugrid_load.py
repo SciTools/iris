@@ -23,9 +23,7 @@ Extension functions for Iris NetCDF loading, to construct
 from contextlib import ExitStack
 from dataclasses import dataclass
 from functools import partial
-from itertools import groupby
 from pathlib import Path
-from typing import Iterable
 import warnings
 
 from iris.common.mixin import CFVariableMixin
@@ -33,7 +31,7 @@ from iris.config import get_logger
 from iris.coords import AuxCoord
 from iris.io import (
     _REMOTE_STORE_SCHEMES,
-    _categorise_uri,
+    _group_uris_by_category,
     expand_filespecs,
 )
 from iris.loading import LoadProblems
@@ -262,19 +260,8 @@ def load_meshes(uris, var_name=None):
     from iris.fileformats.cf import CFReader
     import iris.fileformats.netcdf.loader as nc_loader
 
-    if (
-        isinstance(uris, str)
-        or hasattr(uris, "fromcdl")
-        or not isinstance(uris, Iterable)
-    ):
-        # Make a string, Dataset, or other single item, into an iterable.
-        uris = [uris]
-
-    # Group collections of uris by their iris handler
-    # Create list of tuples relating schemes to part names.
-    uri_tuples = sorted(_categorise_uri(uri) for uri in uris)
     valid_sources = []
-    for category, groups in groupby(uri_tuples, key=lambda x: x[0]):
+    for category, groups in _group_uris_by_category(uris):
         # Call each scheme handler with the appropriate URIs
         if category == "file":
             filenames = [part for _cat, _scheme, part in groups]

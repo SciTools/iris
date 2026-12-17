@@ -12,6 +12,19 @@ from iris.loading import _generate_cubes
 
 
 class TestGenerateCubes:
+    def test_empty_uris(self):
+        assert list(_generate_cubes([], None, None)) == []
+
+    def test_data_object(self, mocker):
+        data_object = object()
+        load_data_objects_mock = mocker.patch(
+            "iris.iris.io.load_data_objects", return_value=[]
+        )
+
+        list(_generate_cubes(data_object, "callback", "constraints"))
+
+        load_data_objects_mock.assert_called_once_with([data_object], "callback")
+
     def test_pathlib_paths(self, mocker):
         test_variants = [
             ("string", "string"),
@@ -63,3 +76,27 @@ class TestGenerateCubes:
 
         load_files_mock.assert_called_once_with(["///foo#bar=baz"], None, None)
         load_http_mock.assert_not_called()
+
+    def test_multiple_schemes_are_grouped_in_sorted_order(self, mocker):
+        load_http_mock = mocker.patch("iris.iris.io.load_http", return_value=[])
+        uris = ["https://example.com/z", "http://example.com/b", "http://example.com/a"]
+
+        list(_generate_cubes(uris, "callback", "constraints"))
+
+        assert [call.args for call in load_http_mock.call_args_list] == [
+            (["http://example.com/a", "http://example.com/b"], "callback"),
+            (["https://example.com/z"], "callback"),
+        ]
+
+    @pytest.mark.parametrize(
+        ("uri", "scheme"),
+        [
+            ("ftp://example.com/data", "ftp"),
+            ("custom://example.com/data", "custom"),
+        ],
+    )
+    def test_unsupported_scheme(self, uri, scheme):
+        with pytest.raises(
+            ValueError, match=f"Iris cannot handle the URI scheme: {scheme}"
+        ):
+            list(_generate_cubes(uri, None, None))
