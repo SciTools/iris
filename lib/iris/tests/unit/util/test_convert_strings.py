@@ -155,7 +155,7 @@ class TestDtypeConversion:
         cube = make_cube("U")
         cube.data = da.from_array(cube.data, chunks=2)
         result = convert_strings(cube, "U5")
-        assert is_lazy_data(result.core_data())
+        assert result.has_lazy_data()
         assert result.dtype == np.dtype("U5")
         assert result.data.tolist() == [["a", "b", "c"], ["d", "e", "f"]]
 
@@ -179,7 +179,7 @@ class TestFillMasked:
         data = ma.masked_array(np.array(["a", "b"]), mask=[True, False])
         cube = Cube(da.from_array(data, chunks=1))
         result = convert_strings(cube, fill_masked="?")
-        assert is_lazy_data(result.core_data())
+        assert result.has_lazy_data()
         assert not ma.isMaskedArray(result.data)
         assert result.data.tolist() == ["?", "b"]
 
@@ -324,7 +324,7 @@ class TestCoordBounds:
         bounds = da.from_array(np.array([["a", "b"], ["c", "d"]]), chunks=1)
         coord = AuxCoord(np.array([1, 2]), bounds=bounds)
         result = convert_strings(coord, "U3")
-        assert is_lazy_data(result.core_bounds())
+        assert result.has_lazy_bounds()
         assert result.bounds.dtype == np.dtype("U3")
 
     def test_standalone_modified_and_unchanged(self):
