@@ -12,7 +12,7 @@ permissions: {}
 
 jobs:
   prompt-share:
-    uses: scitools/workflows/.github/workflows/ci-template-check.yml@401e58e59257676b55e369d48e45c2d045d614bd
+    uses: scitools/workflows/.github/workflows/ci-template-check.yml@d82cb6c65b54d49b43b32d61d7eaad4cfecc0c9d
     secrets:
       AUTH_APP_ID: ${{ secrets.AUTH_APP_ID }}
       AUTH_APP_PRIVATE_KEY: ${{ secrets.AUTH_APP_PRIVATE_KEY }}
