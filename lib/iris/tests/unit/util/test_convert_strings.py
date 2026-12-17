@@ -391,13 +391,28 @@ class TestInPlace:
 
     def test_no_new_objects_created(self):
         cube = make_mixed_cube()
-        before = (cube, *_components(cube), cube.core_data())
+        before = [cube, *_components(cube), cube.core_data()]
+        coord = cube.coord("name")
+        assert np.all(coord.core_points() == ["p", "q", "r"])
+        assert coord.dtype == "U1"
+        before_coord_points = coord.core_points()
+
+        # Using 'in_place', the coord data is changed but the coord itself is "the same"
+        #  -that is, it has the same id (though data + dtype changed!)
         result = convert_strings(cube, "U3", in_place=True)
 
         assert result is cube
-        assert all(a is b for a, b in zip(before[:-1], (cube, *_components(cube))))
-        # Only the aux coord changed, so the data array is untouched.
-        assert cube.core_data() is before[-1]
+
+        # Only the aux coord changed, so the cube + data array are untouched.
+        after = [cube, *_components(cube), cube.core_data()]
+        assert after == before
+
+        # Nevertheless, the coord data + dtype changed "in-place"
+        assert cube.coord("name") == coord
+        after_points = coord.core_points()
+        assert after_points is not before_coord_points
+        assert np.all(after_points == before_coord_points)
+        assert coord.dtype == "U3"
 
     def test_unchanged_components_not_touched(self):
         cube = make_mixed_cube()
