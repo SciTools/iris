@@ -28,10 +28,12 @@ def _strings(kind, values):
     """Build a string array of the given dtype kind from nested lists."""
     array = np.array(values, dtype="U3")
     if kind == "U":
-        return array
-    if kind == "O":
-        return array.astype(object)
-    return array.astype(np.dtypes.StringDType())
+        result = array
+    elif kind == "O":
+        result = array.astype(object)
+    else:
+        result = array.astype(np.dtypes.StringDType())
+    return result
 
 
 def make_cube(kind="U"):

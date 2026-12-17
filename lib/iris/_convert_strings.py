@@ -29,25 +29,27 @@ _STRING_DTYPE_KINDS = ("O", "T", "U")
 
 
 def _resolve_string_dtype(as_type: DTypeLike | None) -> np.dtype | None:
-    if as_type is None:
-        return None
-    dtype = np.dtype(as_type)
-    if dtype.kind not in _STRING_DTYPE_KINDS:
-        msg = (
-            "Expected a string dtype (kind 'O', 'T' or 'U') for 'as_type', "
-            f"got {dtype!r}."
-        )
-        raise ValueError(msg)
-    return dtype
+    result = None
+    if as_type is not None:
+        result = np.dtype(as_type)
+        if result.kind not in _STRING_DTYPE_KINDS:
+            msg = (
+                "Expected a string dtype (kind 'O', 'T' or 'U') for 'as_type', "
+                f"got {result!r}."
+            )
+            raise ValueError(msg)
+    return result
 
 
 def _longest_length(values: np.ndarray) -> int:
     """Return the length of the longest element of a string array, or 0."""
-    if values.size == 0:
-        return 0
-    if values.dtype.kind == "O":
-        return int(np.frompyfunc(len, 1, 1)(values).max())
-    return int(np.char.str_len(values).max())
+    result = 0
+    if values.size:
+        if values.dtype.kind == "O":
+            result = int(np.frompyfunc(len, 1, 1)(values).max())
+        else:
+            result = int(np.char.str_len(values).max())
+    return result
 
 
 def _dask_longest_length(array: da.Array) -> int:
@@ -58,14 +60,16 @@ def _dask_longest_length(array: da.Array) -> int:
 
     def block_longest(block: ArrayLike) -> np.ndarray:
         length = _longest_length(np.asarray(ma.getdata(block)))
-        return np.full((1,) * np.ndim(block), length, dtype=np.int64)
+        result = np.full((1,) * np.ndim(block), length, dtype=np.int64)
+        return result
 
     counts = array.map_blocks(
         block_longest,
         chunks=tuple((1,) * n for n in array.numblocks),
         dtype=np.int64,
     )
-    return int(counts.max().compute())
+    result = int(counts.max().compute())
+    return result
 
 
 def _resolve_array_dtype(
@@ -78,50 +82,50 @@ def _resolve_array_dtype(
     the longest element, or the length of *fill_masked* if that is longer,
     with a minimum of 1.
     """
-    if dtype is None:
-        return None
-    if dtype.kind != "U" or dtype.itemsize:
-        return dtype
-    if array.dtype.kind == "U" and array.dtype.itemsize:
-        return None
-
-    if is_lazy_data(array):
-        longest = _dask_longest_length(array)
-    else:
-        longest = _longest_length(np.asarray(ma.getdata(array)))
-    if fill_masked is not None:
-        longest = max(longest, len(fill_masked))
-    return np.dtype(f"U{max(longest, 1)}")
+    result = dtype
+    if dtype is not None and dtype.kind == "U" and not dtype.itemsize:
+        if array.dtype.kind == "U" and array.dtype.itemsize:
+            result = None
+        else:
+            if is_lazy_data(array):
+                longest = _dask_longest_length(array)
+            else:
+                longest = _longest_length(np.asarray(ma.getdata(array)))
+            if fill_masked is not None:
+                longest = max(longest, len(fill_masked))
+            result = np.dtype(f"U{max(longest, 1)}")
+    return result
 
 
 def _convert_string_array(
     array: ArrayLike, dtype: np.dtype | None, fill_masked: str | None
 ) -> ArrayLike:
     """Cast and fill a single array, returning the same object if unchanged."""
-    if array.dtype.kind not in _STRING_DTYPE_KINDS:
-        return array
-
     result = array
-    target = _resolve_array_dtype(array, dtype, fill_masked)
-    if target is not None and result.dtype != target:
-        result = result.astype(target)
+    if array.dtype.kind in _STRING_DTYPE_KINDS:
+        target = _resolve_array_dtype(array, dtype, fill_masked)
+        if target is not None and result.dtype != target:
+            result = result.astype(target)
 
-    if fill_masked is not None:
-        # Lazy fixed-width dtypes may report a width of zero, which is skipped.
-        itemsize = result.dtype.itemsize
-        if result.dtype.kind == "U" and itemsize and len(fill_masked) > itemsize // 4:
-            msg = (
-                f"The fill value {fill_masked!r} is too long for dtype "
-                f"{result.dtype!r}."
-            )
-            raise ValueError(msg)
+        if fill_masked is not None:
+            # Lazy fixed-width dtypes may report a width of zero, which is skipped.
+            itemsize = result.dtype.itemsize
+            if (
+                result.dtype.kind == "U"
+                and itemsize
+                and len(fill_masked) > itemsize // 4
+            ):
+                msg = (
+                    f"The fill value {fill_masked!r} is too long for dtype "
+                    f"{result.dtype!r}."
+                )
+                raise ValueError(msg)
 
-        if is_masked_data(result):
-            if is_lazy_data(result):
-                result = da.ma.filled(result, fill_masked)
-            else:
-                result = ma.filled(result, fill_masked)
-
+            if is_masked_data(result):
+                if is_lazy_data(result):
+                    result = da.ma.filled(result, fill_masked)
+                else:
+                    result = ma.filled(result, fill_masked)
     return result
 
 
@@ -134,11 +138,12 @@ def _component_arrays(component: Any) -> dict[str, ArrayLike]:
     from iris.coords import Coord
 
     if isinstance(component, Coord):
-        arrays = {"points": component.core_points()}
+        result = {"points": component.core_points()}
         if component.has_bounds():
-            arrays["bounds"] = component.core_bounds()
-        return arrays
-    return {"data": component.core_data()}
+            result["bounds"] = component.core_bounds()
+    else:
+        result = {"data": component.core_data()}
+    return result
 
 
 def _set_component_array(component: Any, name: str, array: ArrayLike) -> None:
@@ -172,21 +177,19 @@ def _convert_component(
         for name, array in old.items()
     }
     changed = {name: array for name, array in new.items() if array is not old[name]}
-    if not changed:
-        return component
-
-    if in_place:
+    result = component
+    if changed and in_place:
         for name, array in changed.items():
             _set_component_array(component, name, array)
-        return component
-
-    # Replacing each converted array in the memo stops deepcopy from copying
-    # the old arrays. Unchanged arrays and other attributes are still copied.
-    memo = {
-        id(getattr(component, _DATA_MANAGER_ATTRS[name])): DataManager(array)
-        for name, array in changed.items()
-    }
-    return deepcopy(component, memo)
+    elif changed:
+        # Replacing each converted array in the memo stops deepcopy from copying
+        # the old arrays. Unchanged arrays and other attributes are still copied.
+        memo = {
+            id(getattr(component, _DATA_MANAGER_ATTRS[name])): DataManager(array)
+            for name, array in changed.items()
+        }
+        result = deepcopy(component, memo)
+    return result
 
 
 def _convert_cube(
@@ -213,42 +216,45 @@ def _convert_cube(
             _convert_component(component, dtype, fill_masked, in_place=True)
         if new_data is not old_data:
             cube.data = new_data
-        return cube
+        result = cube
+    else:
+        # Each entry is (original, replacement, dims). Replacements are the
+        # originals wherever nothing needed converting.
+        def convert_group(pairs):
+            return [
+                (old, _convert_component(old, dtype, fill_masked, in_place=False), dims)
+                for old, dims in pairs
+            ]
 
-    # Each entry is (original, replacement, dims). Replacements are the
-    # originals wherever nothing needed converting.
-    def convert_group(pairs):
-        return [
-            (old, _convert_component(old, dtype, fill_masked, in_place=False), dims)
-            for old, dims in pairs
-        ]
+        dim_results = convert_group(dim_pairs)
+        aux_results = convert_group(aux_pairs)
+        measure_results = convert_group(measure_pairs)
+        ancillary_results = convert_group(ancillary_pairs)
+        all_results = dim_results + aux_results + measure_results + ancillary_results
 
-    dim_results = convert_group(dim_pairs)
-    aux_results = convert_group(aux_pairs)
-    measure_results = convert_group(measure_pairs)
-    ancillary_results = convert_group(ancillary_pairs)
-    all_results = dim_results + aux_results + measure_results + ancillary_results
+        if new_data is old_data and all(old is new for old, new, _ in all_results):
+            result = cube
+        else:
+            new_cube = Cube(
+                new_data,
+                dim_coords_and_dims=[(new, dims) for _, new, dims in dim_results],
+                aux_coords_and_dims=[(new, dims) for _, new, dims in aux_results],
+                cell_measures_and_dims=[
+                    (new, dims) for _, new, dims in measure_results
+                ],
+                ancillary_variables_and_dims=[
+                    (new, dims) for _, new, dims in ancillary_results
+                ],
+            )
+            new_cube.metadata = deepcopy(cube.metadata)
 
-    if new_data is old_data and all(old is new for old, new, _ in all_results):
-        return cube
-
-    new_cube = Cube(
-        new_data,
-        dim_coords_and_dims=[(new, dims) for _, new, dims in dim_results],
-        aux_coords_and_dims=[(new, dims) for _, new, dims in aux_results],
-        cell_measures_and_dims=[(new, dims) for _, new, dims in measure_results],
-        ancillary_variables_and_dims=[
-            (new, dims) for _, new, dims in ancillary_results
-        ],
-    )
-    new_cube.metadata = deepcopy(cube.metadata)
-
-    # Derived coordinates must refer to the coordinate objects of the new cube.
-    coord_mapping = {id(old): new for old, new, _ in dim_results + aux_results}
-    for factory in cube.aux_factories:
-        new_cube.add_aux_factory(factory.updated(coord_mapping))
-
-    return new_cube
+            # Derived coordinates must refer to the coordinate objects of the new
+            # cube.
+            coord_mapping = {id(old): new for old, new, _ in dim_results + aux_results}
+            for factory in cube.aux_factories:
+                new_cube.add_aux_factory(factory.updated(coord_mapping))
+            result = new_cube
+    return result
 
 
 def convert_strings(
@@ -268,16 +274,18 @@ def convert_strings(
 
     def convert_one(item: Any) -> Any:
         if isinstance(item, Cube):
-            return _convert_cube(item, dtype, fill_masked, in_place)
-        if isinstance(item, component_types):
-            return _convert_component(item, dtype, fill_masked, in_place)
-        if isinstance(item, array_types):
-            return _convert_string_array(item, dtype, fill_masked)
-        msg = (
-            "Expected a Cube, Coord, CellMeasure, AncillaryVariable or array, "
-            f"got {type(item).__name__!r}."
-        )
-        raise TypeError(msg)
+            result = _convert_cube(item, dtype, fill_masked, in_place)
+        elif isinstance(item, component_types):
+            result = _convert_component(item, dtype, fill_masked, in_place)
+        elif isinstance(item, array_types):
+            result = _convert_string_array(item, dtype, fill_masked)
+        else:
+            msg = (
+                "Expected a Cube, Coord, CellMeasure, AncillaryVariable or array, "
+                f"got {type(item).__name__!r}."
+            )
+            raise TypeError(msg)
+        return result
 
     single = isinstance(cubes_or_components, (Cube, *component_types, *array_types))
     items = [cubes_or_components] if single else list(cubes_or_components)
@@ -291,9 +299,11 @@ def convert_strings(
 
     results = [convert_one(item) for item in items]
     if single:
-        return results[0]
-    if isinstance(cubes_or_components, tuple):
-        return tuple(results)
-    if isinstance(cubes_or_components, list):
-        return type(cubes_or_components)(results)
-    return results
+        result = results[0]
+    elif isinstance(cubes_or_components, tuple):
+        result = tuple(results)
+    elif isinstance(cubes_or_components, list):
+        result = type(cubes_or_components)(results)
+    else:
+        result = results
+    return result
