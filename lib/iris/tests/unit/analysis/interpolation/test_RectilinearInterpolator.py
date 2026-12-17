@@ -545,8 +545,8 @@ class Test___call___time:
 
     def test_number_at_existing_value(self):
         interpolator = self.interpolator()
-        result = interpolator([12])
-        _shared_utils.assert_array_equal(result.data, [3, 4, 5])
+        result = interpolator([0])
+        _shared_utils.assert_array_equal(result.data, [0, 1, 2])
 
     def test_datetime_at_existing_value(self):
         interpolator = self.interpolator()
