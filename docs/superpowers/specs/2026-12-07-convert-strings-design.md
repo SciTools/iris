@@ -58,6 +58,8 @@ utility module is `iris.util`, not `iris.utils`.
 `as_type` accepts dtype-like values, including `"U20"`, `"T"`, and NumPy dtype
 objects. Its resolved dtype must have kind `O`, `T`, or `U`. Other target
 types raise an error. `None` leaves each candidate array's dtype unchanged.
+The `T` dtype needs NumPy 2. The package supports NumPy 1.24 and later, so
+tests that use `T` are skipped on older NumPy.
 
 ## Behavior
 

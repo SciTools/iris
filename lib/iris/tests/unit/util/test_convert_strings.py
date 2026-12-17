@@ -15,7 +15,13 @@ from iris.coords import AncillaryVariable, AuxCoord, CellMeasure, DimCoord
 from iris.cube import Cube, CubeList
 from iris.util import convert_strings
 
-STRING_KINDS = ["U", "O", "T"]
+# The 'T' (StringDType) dtype is only available from NumPy 2. The library
+# supports NumPy >= 1.24, so tests needing 'T' are skipped on older NumPy.
+requires_numpy_2 = pytest.mark.skipif(
+    np.lib.NumpyVersion(np.__version__) < "2.0.0",
+    reason="The 'T' (StringDType) dtype requires NumPy 2.",
+)
+STRING_KINDS = ["U", "O", pytest.param("T", marks=requires_numpy_2)]
 
 
 def _strings(kind, values):
@@ -93,7 +99,9 @@ def _components(cube):
 
 class TestDtypeConversion:
     @pytest.mark.parametrize("kind", STRING_KINDS)
-    @pytest.mark.parametrize("as_type", ["U5", "T", object])
+    @pytest.mark.parametrize(
+        "as_type", ["U5", pytest.param("T", marks=requires_numpy_2), object]
+    )
     def test_cube_and_components_cast(self, kind, as_type):
         cube = make_cube(kind)
         result = convert_strings(cube, as_type)
@@ -201,6 +209,7 @@ class TestFillMasked:
         assert result is cube
         assert ma.isMaskedArray(result.core_data())
 
+    @requires_numpy_2
     def test_nul_fill_kept_by_object_and_stringdtype(self):
         for kind in ("O", "T"):
             data = ma.masked_array(_strings(kind, ["a", "b"]), mask=[True, False])
@@ -373,6 +382,7 @@ class TestCoordBounds:
 
 
 class TestInPlace:
+    @requires_numpy_2
     def test_cube_modified_in_place(self):
         cube = make_cube("U")
         coord = cube.aux_coords[0]
@@ -409,6 +419,7 @@ class TestInPlace:
         assert result is coord
         assert coord.dtype == np.dtype("U5")
 
+    @requires_numpy_2
     def test_standalone_cell_measure_and_ancillary_in_place(self):
         measure = CellMeasure(np.array(["x", "y"]), measure="area")
         variable = AncillaryVariable(np.array(["1", "2"]))
@@ -454,6 +465,7 @@ class TestInPlace:
         assert cube.aux_coords[0] is coord
 
 
+@requires_numpy_2
 class TestIterableInputs:
     def test_tuple_preserved(self):
         result = convert_strings((make_cube("U"),), "T")
@@ -482,6 +494,7 @@ class TestIterableInputs:
             convert_strings(["not an iris object"], "T")
 
 
+@requires_numpy_2
 class TestBareArrays:
     @pytest.mark.parametrize("kind", STRING_KINDS)
     def test_single_numpy_array_cast(self, kind):
@@ -556,6 +569,7 @@ class TestUnsizedUnicode:
         assert result.dtype == np.dtype("U3")
         assert result.tolist() == ["a", "bbb", "cc"]
 
+    @requires_numpy_2
     def test_stringdtype_array_width_is_longest_element(self):
         # NumPy cannot cast T to unsized U, so the width must be found here.
         array = np.array(["a", "bbbb"], dtype=np.dtypes.StringDType())

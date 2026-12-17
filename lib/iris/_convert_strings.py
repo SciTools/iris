@@ -47,7 +47,7 @@ def _longest_length(values: np.ndarray) -> int:
         return 0
     if values.dtype.kind == "O":
         return int(np.frompyfunc(len, 1, 1)(values).max())
-    return int(np.strings.str_len(values).max())
+    return int(np.char.str_len(values).max())
 
 
 def _dask_longest_length(array: da.Array) -> int:
