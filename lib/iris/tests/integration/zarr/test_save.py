@@ -15,6 +15,7 @@ import pytest
 zarr = pytest.importorskip("zarr")
 
 import iris
+from iris.coords import AuxCoord
 from iris.cube import CubeList
 from iris.fileformats.cf.saver import _CFSaver
 import iris.fileformats.zarr
@@ -260,6 +261,28 @@ class TestGlobalAttributes:
                 iris.save(CubeList([first, second]), path)
         assert first.attributes.globals["title"] == "first"
         assert second.attributes.globals["title"] == "second"
+
+
+class TestSaveStringsConvert:
+    @staticmethod
+    def _cube_with_string_coord():
+        cube = iris.cube.Cube(np.arange(2.0), long_name="x", units="1")
+        cube.add_aux_coord(AuxCoord(np.array(["a", "bb"]), long_name="name"), 0)
+        return cube
+
+    def test_the_converted_strings_are_stored_as_the_target_dtype(self, tmp_path):
+        path = tmp_path / "out.zarr"
+        with iris.fileformats.zarr.SAVE_STRINGS_CONVERT.context(as_type="T"):
+            iris.save(self._cube_with_string_coord(), path)
+        stored = zarr.open_group(path, mode="r")["name"]
+        assert stored.dtype == np.dtype("T")
+        np.testing.assert_array_equal(stored[:], ["a", "bb"])
+
+    def test_the_input_cube_is_not_converted(self, tmp_path):
+        cube = self._cube_with_string_coord()
+        with iris.fileformats.zarr.SAVE_STRINGS_CONVERT.context(as_type="T"):
+            iris.save(cube, tmp_path / "out.zarr")
+        assert cube.coord("name").dtype == np.dtype("U2")
 
 
 class TestWhatTheFormatDoesNotPromise:

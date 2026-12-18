@@ -42,9 +42,11 @@ from iris.cube import CubeList
 from iris.fileformats.cf import saver as cf_saver
 from iris.fileformats.cf.saver import _CFSaver
 import iris.io
+from iris.util import convert_strings
 
 from . import _encode
 from ._dataset import ZarrDataset, check_encoding_keywords, existing_name_message
+from ._save_options import SAVE_STRINGS_CONVERT
 
 __all__ = ["Saver", "save"]
 
@@ -229,6 +231,10 @@ class Saver(_CFSaver):
         fail over a number the user never passed. With only ``shards``
         given, zarr-python picks an inner chunk that fits it.
 
+        If :data:`iris.fileformats.zarr.SAVE_STRINGS_CONVERT` is set, its
+        :func:`~iris.util.convert_strings` conversion is applied to the cube
+        first, so that the string data written is the converted data.
+
         Raises
         ------
         ValueError
@@ -240,6 +246,10 @@ class Saver(_CFSaver):
             not just create, where adding is not a merge.
 
         """
+        convert_kwargs = SAVE_STRINGS_CONVERT.settings()
+        if convert_kwargs:
+            cube = convert_strings(cube, **convert_kwargs)
+
         if self._dataset.mode in ("a", "r+"):
             cf_name = self._get_element_variable_name(cube, cube)
             if cf_name in self._pre_existing_names:
