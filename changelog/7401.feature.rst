@@ -1,0 +1,5 @@
+:user:`frostyhand` changed cube maths to keep the
+:meth:`~iris.cube.Cube.cell_measures` and
+:meth:`~iris.cube.Cube.ancillary_variables` of a cube combined with a number,
+an array or a coordinate, and of single cube operations such as
+:func:`iris.analysis.maths.log`. (:issue:`6990`, :issue:`7378`)

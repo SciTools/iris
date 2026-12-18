@@ -976,13 +976,9 @@ def _sanitise_metadata(cube, unit):
     # Clear the cube cell methods.
     cube.cell_methods = None
 
-    # Clear the cell measures.
-    for cm in cube.cell_measures():
-        cube.remove_cell_measure(cm)
-
-    # Clear the ancillary variables.
-    for av in cube.ancillary_variables():
-        cube.remove_ancillary_variable(av)
+    # Cell measures and ancillary variables are kept. An operation on one cube
+    # leaves its grid unchanged, so they still apply. Resolve drops them from
+    # the result of an operation between two cubes.
 
     # Clear the STASH attribute, if present.
     if "STASH" in cube.attributes:
