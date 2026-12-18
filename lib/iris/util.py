@@ -42,12 +42,21 @@ import iris.exceptions
 import iris.warnings
 
 if TYPE_CHECKING:
+    from typing import TypeAlias
+
     import cartopy
-    from numpy.typing import ArrayLike
+    from numpy.typing import ArrayLike, DTypeLike
     import pyproj
     import shapely
 
+    from iris.coords import AncillaryVariable, CellMeasure, Coord
     from iris.cube import Cube, CubeList
+
+    _ConvertibleArray: TypeAlias = np.ndarray | da.Array
+    _ConvertibleItem: TypeAlias = (
+        Cube | Coord | CellMeasure | AncillaryVariable | _ConvertibleArray
+    )
+    _ConvertStringsInput: TypeAlias = _ConvertibleItem | Iterable[_ConvertibleItem]
 
 
 def broadcast_to_shape(array, shape, dim_map, chunks=None):
@@ -3190,3 +3199,103 @@ class CMLSettings(threading.local):
 
 # Global CML settings object for use as context manager
 CML_SETTINGS: CMLSettings = CMLSettings()
+
+
+def convert_strings(
+    cubes_or_components: _ConvertStringsInput,
+    as_type: DTypeLike | None = None,
+    *,
+    fill_masked: str | None = None,
+    in_place: bool = False,
+) -> _ConvertStringsInput:
+    r"""Convert string-valued arrays on cubes, components and bare arrays.
+
+    Processes the data of each :class:`~iris.cube.Cube`, the points and bounds
+    of each :class:`~iris.coords.Coord`, and the data of each
+    :class:`~iris.coords.CellMeasure` and :class:`~iris.coords.AncillaryVariable`.
+    A bare NumPy or Dask array is converted as a whole. No cube or component
+    metadata is changed, nor are other types of component, or derived
+    coordinates.
+
+    Only arrays with dtype kind ``O``, ``T`` or ``U`` are converted. Arrays
+    with other dtype kinds are passed through unchanged, even when *as_type*
+    is set. Object arrays must contain only Python strings; their contents
+    are not checked.
+
+    Masked string arrays keep their masks unless *fill_masked* is given. When
+    it is, masked elements are replaced and the result is a plain, unmasked
+    array. Lazy arrays stay lazy, and no values are computed.
+
+    Parameters
+    ----------
+    cubes_or_components : Cube or Coord or CellMeasure or AncillaryVariable or ndarray or dask array or iterable
+        A single object, or an iterable of objects of these types.
+    as_type : dtype-like, optional
+        The target string dtype, for example ``"U20"``, ``"T"`` or
+        ``numpy.dtype(object)``. Must have kind ``O``, ``T`` or ``U``.
+        Arrays are cast with :meth:`numpy.ndarray.astype` semantics, so a
+        fixed-width target such as ``"U5"`` can truncate longer strings.
+        An unsized ``"U"`` is a special mode, see Notes.
+        Default is ``None``, which keeps each array's dtype.
+    fill_masked : str, optional
+        Value used in place of masked string elements. It is applied after
+        the cast, so it must fit the resulting dtype. A fill that is too
+        long for a fixed-width ``U`` dtype raises :exc:`ValueError`.
+    in_place : bool, default False
+        If ``False``, return new objects. Only modified cubes and components
+        are copied. Unchanged ones are returned as the same objects, and a
+        modified cube shares its unchanged components with the input. If
+        ``True``, modify the supplied Iris objects and return them. Components
+        shared between cubes are changed for all of those cubes. Bare arrays
+        cannot be changed in place, so ``in_place=True`` with a bare array
+        raises :exc:`ValueError`.
+
+    Returns
+    -------
+    Cube or Coord or CellMeasure or AncillaryVariable or ndarray or dask array or list
+        A single object if a single object was given. For an iterable, the
+        same container type is returned for :class:`~iris.cube.CubeList`,
+        :class:`list` and :class:`tuple`. Other iterables, including
+        generators, are returned as a :class:`list`. A bare array that needs
+        no conversion is returned as the same object.
+
+    Notes
+    -----
+    Fixed-width ``U`` arrays drop trailing NUL characters when read back, so
+    a fill value of ``"\\0"`` reads as an empty string in that dtype. Use
+    ``T`` or ``O`` to keep it.
+
+    **Unsized ``"U"`` is a special mode.** When *as_type* is ``"U"`` with no
+    length, each array is scanned on its own, and its width is set to its
+    longest element. The resulting dtypes can therefore differ between arrays,
+    so a cube's data and its coordinates may end up with different widths. If
+    *fill_masked* is longer than that width, the width is widened to fit it.
+    An array that is already fixed-width ``U`` keeps its dtype, and a result is
+    never narrower than one character. This matches the typical behaviour of
+    :meth:`numpy.ndarray.astype`, except that data of dtype ``T`` is handled in
+    the same way as dtype "O".
+
+    .. warning::
+
+        For a lazy array in this mode, every chunk is computed to find the
+        longest element. This can be slow and memory-hungry for large dask
+        arrays. However, the original source array remains lazy and is not "realised".
+
+    Examples
+    --------
+    ::
+
+        cubes = convert_strings(cubes, "T")
+        convert_strings(cubes, "U20", in_place=True)
+        convert_strings(cubes, fill_masked="\\0", in_place=True)
+        coord = convert_strings(cube.coord("expt"), "U5", fill_masked="\\0")
+        data = convert_strings(array, "T")
+    """
+    from iris._convert_strings import convert_strings as _convert_strings
+
+    return _convert_strings(
+        cubes_or_components,
+        as_type,
+        fill_masked=fill_masked,
+        in_place=in_place,
+    )
