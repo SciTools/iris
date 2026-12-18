@@ -1200,6 +1200,32 @@ unmasked** — a round trip that loses the mask. Setting `fill_value` without
 `_FillValue` is the write-side form of the same conflation the read-side
 precedence made. §6 pins it with a masked round-trip test.
 
+#### String data
+
+The Zarr string type is chosen by the NumPy dtype kind of the data:
+
+| array dtype | stored as | loads back as |
+|---|---|---|
+| `O` | `string` | `O` |
+| `T` | `string` | `O` |
+| `U` | `fixed_length_utf32` | `U` |
+| `S` | `U`, converted before writing | `U` |
+
+Writing `U` as `fixed_length_utf32` gives the stored length explicitly, which
+zarr-python needs. `S` is converted to `U` before it reaches the store, so
+no byte-string store is written. **[verified]**
+
+Masked string data is **refused** from its type, before any variable is
+created, so no lazy content is computed to decide it. The message names the
+variable and points to `iris.util.convert_strings`, which fills masked points
+with a chosen string. No `fill_value` works, for the reason recorded in
+§12.4.
+
+An `O` array is checked one chunk at a time as it streams. An element that is
+not a Python `str` raises during the save, without a pre-scan, so a large
+array is not read twice. The check is in the dataset's `__setitem__`, which
+runs only for the `O` kind. **[verified]**
+
 #### Deferred writes, and what permits `lock=False`
 
 The netCDF saver defers lazy writes by closing the file, returning a
@@ -3072,8 +3098,10 @@ All four findings reproduced and fixed; none disputed.
   the mask in silence, which is the failure this design is least willing to
   accept. The netCDF saver cannot store a masked string coordinate either, so
   refusing is parity with it rather than a step back from it. The message
-  names the variable and offers no `fill_value` to pass, because there is
-  none that would work.
+  names the variable and points to `iris.util.convert_strings`, which fills
+  the masked points with a string the caller chooses. No `fill_value` is
+  offered, because none would work. The check reads the array's type, so it
+  fetches no lazy content. §4.5 "String data".
 - The deferred completion is a module-level function, with the dataset and
   the consolidation flag bound as plain values rather than reached through
   `self`, so the `Delayed` a deferred save returns survives a plain `pickle`
@@ -3403,7 +3431,28 @@ does not have.
   `as_lazy_data` keys on the chunks, so only a caller-fixed chunking leaves
   `cache_key` as the one thing that can notice a rewrite. §6.
 
-### 12.5 Artefacts
+**2026-12-17 — string dtypes on the Zarr path**
+
+- **The string type follows the NumPy kind.** `O` and `T` are written as Zarr
+  `string`, `U` as `fixed_length_utf32`, and `S` is converted to `U` first, so
+  a byte-string store is never written. The table is in §4.5 "String data".
+  `O` and `T` load as `O`, and `U` loads as `U`. This replaces the earlier
+  rule, which wrote every string as `U`.
+- **The one-kind hook is widened, not forked.** The generic saver routed only
+  `U` to `_create_string_variable`. It now reads a class attribute,
+  `_STRING_DTYPE_KINDS`, which netCDF leaves at `U` and Zarr sets to
+  `O`, `S`, `T` and `U`. netCDF's behaviour is unchanged. The hook list is in
+  §5, PR 5.
+- **Masked strings are refused from their type.** `np.ma.is_masked` would
+  compute the array, so the check uses `is_masked_data`, which reads only the
+  type. The error names `iris.util.convert_strings`, which is the one way
+  through.
+- **A non-`str` element in an `O` array is refused during the save, not
+  before it.** A pre-scan would read the whole array once more, and a lazy
+  array would be computed twice. The check runs on each written chunk.
+  §4.5 "String data".
+
+
 
 | Artefact | Location | State |
 |---|---|---|
@@ -3475,3 +3524,5 @@ raised as its own issue, not taken in a pull request that adds test data.
 | 2026-10-28 | Actioned the Codex verification of the audit response. Five follow-ups, all reproduced. The group suggestion is now store-relative and *verified*: `groups_holding_arrays` reports candidates and `loader._groups_yielding_cubes` classifies each, because the stopping rule decided earlier today assumed a group holding arrays can produce cubes, and a group holding only coordinate variables cannot (§4.6; decided with @trexfeathers, who chose verification over a name-against-dimension heuristic). The deprecated-member table pointed `setncattr` and `delncattr` at `cf_var.attributes`, which is a snapshot: the advice answered the question and lost the effect, and now names `cf_var.cf_data.attributes`, with a test that writes through to the file rather than reading the message (§4.3). Three documentation corrections: the new attribute subsection used a tilde underline where the file uses carets, which failed the `-W` build; it promised a refusal "before anything is written", where the guarantee is per attribute assignment and the partial store of §4.5 remains; and the shape-rewrite cache test discarded this morning is restored under a fixed chunking policy, which was the flaw in discarding it - `as_lazy_data` keys on the chunks, so only *default* sizing makes a shape change miss the cache regardless of `cache_key` (§6). |
 | 2026-10-28 | The audit actions raised as [#7354](https://github.com/SciTools/iris/pull/7354), against `brownfield` rather than carried into the merge-back, so that the behaviour changes are reviewed on their own. The merge-back's three remaining obligations are met: [#7309](https://github.com/SciTools/iris/pull/7309) is labelled `Type: Merge Back` and carries the closing keywords for #6977, #6979, #6980 and #7337; the five changelog fragments are committed, numbered for it; and the deferred loader-unification follow-up is [#7353](https://github.com/SciTools/iris/issues/7353). #7350's missing labels added. What the merge-back still owes is the `-W` documentation build against `main`, which can only run once `main` is merged in. |
 | 2026-10-28 | The benchmarks made to run either side of the programme, after the merge-back's benchmark job failed on every commit before the CF loader relocated. Benchmark code is taken from the current checkout and run against every commit in a range, so it has to import on both sides of a name that moves: `load_realised` now tries `iris.fileformats.cf.loader` and falls back to the netCDF spelling. The same holds for a capability, and the save and load benchmarks parametrised over file format raise `NotImplementedError` for Zarr where Iris has none, which is how ASV is told to skip - the parameter stays in `params`, since removing it would rename the benchmark and ASV matches results by name. Verified by running both commits locally: on the pre-Zarr commit the Zarr parameter reports `n/a` beside a measured netCDF one, and `merge_concat.Merge.time_merge`, which reaches `load_realised`, runs where it used to fail. `benchmarks/README.md` carries both rules. |
+| 2026-12-17 | String dtypes on the Zarr write and read paths changed, with §4.5 "String data" added and the masked-string refusal re-described in §12.4. Writes now follow the NumPy kind (`O`/`T` as `string`, `U` as `fixed_length_utf32`, `S` converted to `U`), and reads map `string` to `O` and `fixed_length_utf32` to `U`. Tests cover the round trip, the masked refusal and the non-`str` refusal, and the Zarr integration and unit suites pass against the updated iris-test-data. |
+

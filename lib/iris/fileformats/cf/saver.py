@@ -1911,7 +1911,7 @@ class _CFSaver:
         if cube is not None and data is not None and cube.shape != data.shape:
             compression_kwargs = {}
 
-        if not is_dataless and data.dtype.kind == "U":
+        if not is_dataless and data.dtype.kind in self._STRING_DTYPE_KINDS:
             # Unicode string data: typically a CF label variable, sometimes an
             # ancillary variable. How a store holds strings is the store's own
             # business, so the backend creates the variable.
@@ -2405,6 +2405,11 @@ class _CFSaver:
     _DATALESS_ATTRNAME = "iris_dataless_cube"
     _DATALESS_DTYPE = np.dtype("u1")
     _DATALESS_FILLVALUE = 127
+
+    #: The :attr:`numpy.dtype.kind` codes of data saved by
+    #: ``_create_string_variable``. A store that holds more kinds of text
+    #: than netCDF does overrides this.
+    _STRING_DTYPE_KINDS = frozenset(("U",))
 
     def _create_cf_data_variable(
         self,

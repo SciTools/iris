@@ -35,7 +35,13 @@ import importlib.metadata
 
 from packaging.version import Version
 
-__all__ = ["Saver", "load_cubes", "save"]
+from ._save_options import SAVE_STRINGS_CONVERT as _SAVE_STRINGS_CONVERT
+
+# Ensure local definition, so Sphinx lists the object.
+#: The control of string conversion when saving to Zarr.
+SAVE_STRINGS_CONVERT = _SAVE_STRINGS_CONVERT
+
+__all__ = ["SAVE_STRINGS_CONVERT", "Saver", "load_cubes", "save"]
 
 #: What `__getattr__` forwards, and the module it lives in. The import is
 #: deferred because `._dataset` imports `zarr` at module level, and this

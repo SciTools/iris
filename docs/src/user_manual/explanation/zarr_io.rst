@@ -265,6 +265,116 @@ type. The deviation is deliberate and necessary: a plain JSON number there
 makes the whole store unreadable by default xarray, which is a worse outcome
 than a convention deviation that every reader understands.
 
+.. _zarr_io_strings:
+
+Strings
+-------
+
+Cubes, auxiliary coordinates and other Iris data objects can contain strings. 
+The way that Zarr handles string data is different from Iris, and from netCDF
+files, and this can cause issues particularly when translating netCDF data to 
+and from Zarr.  Problems can be fixed by converting the cube's strings with
+:func:`iris.util.convert_strings`, and the Zarr saver also provides the
+:data:`iris.fileformats.zarr.SAVE_STRINGS_CONVERT` control to make it apply 
+a selected conversion to all strings on save.
+
+Masked string data
+^^^^^^^^^^^^^^^^^^
+
+Zarr cannot store a masked string array. It has no missing-value sentinel for
+strings, so Iris would have no way to read the mask back. 
+Any attempt to save masked strings to Zarr raises a ``ValueError`` which
+names the variable in question.
+
+This is more common than it sounds, especially because character data loaded
+from a netCDF file is usually labelled as masked (see issue :issue:`7371`), 
+if it is lazy, even when there are no actual missing entries. 
+Such a string array is therefore masked in the Iris data, and Zarr refuses 
+to save it, for a reason that does not really apply to your data.
+
+The fix is to unmask the data, replacing any masked elements with a string.
+Pass ``fill_masked`` to :func:`~iris.util.convert_strings`::
+
+    import iris.util
+
+    cube = iris.util.convert_strings(cube, fill_masked="")
+
+The choice of fill value only  matters when some elements really can be "missing".
+In that case, use a value that means "missing" for your data, such as ``"N/A"``.
+Remember that, on load, Zarr treats this as an ordinary string, so it reads
+back as the fill string, *not* a masked value.
+
+
+String types
+^^^^^^^^^^^^
+
+Strings have two common types, and Iris and Zarr handle both differently.
+
+* **Fixed-width** (dtype ``Uxx`` in Iris and numpy).  Most legacy netCDF
+  character arrays load this way. Zarr can store them as
+  ``fixed_length_utf32``, but that is not a core Zarr data type, and not every
+  Zarr reader supports it.  Zarr may emit a warning about this when saving such arrays.
+  If this is a problem, filter out the warning in the usual way with 
+  :func:`warnings.filterwarnings`.
+
+* **Variable-length** (``O``, or ``T`` in numpy -- in Iris, always ``O``). 
+  Most string arrays in Zarr stores are of this type. Iris does not yet fully support 
+  them : see :ref:`iris_strings`.
+  In particular, Iris cannot (yet) save variable-length strings to netCDF, which will
+  fail with an error.
+
+The fix is usually to convert the dtype with ``as_type``. Use ``"T"`` for variable
+length, which is the Zarr ``string`` type, and a sized ``"U"`` dtype such as
+``"U20"`` for fixed width.
+
+For example:
+
+    cube = iris.util.convert_strings(cube, as_type="T")
+
+When converting to fixed-width, you can either apply a specific fixed width, 
+e.g. ``as_type="U10"``, to *all* string arrays, or you can allow each array to
+"choose its own width" with ``as_type="U"``.
+Converting to a specific width with "Uxx" will truncate any over-length entries.
+Converting to "U" must read all the data twice. 
+See :func:`~iris.util.convert_strings` for details.
+
+
+Example problems and fixes
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+* A lazily loaded netCDF character coordinate fails to save with the masked
+  string error. Fix it with ``fill_masked``, as above.
+* A Zarr store with variable-length strings loads as ``object`` and fails to
+  save to netCDF. Convert it to fixed width first, with a width that holds the
+  longest string: ``as_type="U40"``.
+* A cube from a netCDF file is stored in Zarr as ``fixed_length_utf32``, which
+  a reader that does not support that type cannot open. Convert it to variable
+  length with ``as_type="T"`` to use the core Zarr ``string`` type.
+* A cube needs both fixes, for example a masked fixed-width netCDF coordinate
+  going to Zarr as variable-length strings: combine them in one call::
+
+    cube = iris.util.convert_strings(cube, as_type="T", fill_masked="")
+
+Converting on *all* saves
+^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Passing all data through ``convert_strings`` is easy to forget. Set
+:data:`iris.fileformats.zarr.SAVE_STRINGS_CONVERT` once, and the Zarr saver
+converts all string data it writes, with the same options::
+
+    import iris.fileformats.zarr as izarr
+
+    izarr.SAVE_STRINGS_CONVERT.set(as_type="T", fill_masked="")
+    iris.save(cubes, "data.zarr")
+
+Or::
+
+    with izarr.SAVE_STRINGS_CONVERT.context(fill_masked=""):
+        iris.save(cubes, "data.zarr")
+
+For details, see :class:`iris.fileformats.zarr.SaveStringsConvert`.
+
+
 Chunking
 --------
 

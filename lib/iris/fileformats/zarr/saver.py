@@ -37,21 +37,23 @@ from dask.delayed import Delayed
 import numpy as np
 
 import iris
-from iris._lazy_data import is_lazy_data, is_lazy_masked_data
+from iris._lazy_data import is_lazy_data, is_lazy_masked_data, is_masked_data
 from iris.cube import CubeList
 from iris.fileformats.cf import saver as cf_saver
 from iris.fileformats.cf.saver import _CFSaver
 import iris.io
+from iris.util import convert_strings
 
 from . import _encode
 from ._dataset import ZarrDataset, check_encoding_keywords, existing_name_message
+from ._save_options import SAVE_STRINGS_CONVERT
 
 __all__ = ["Saver", "save"]
 
-#: The :attr:`numpy.dtype.kind` codes of a text array: ``T`` for the
-#: variable-length string type a Zarr store holds text in, ``U`` and ``S``
-#: for the fixed-width unicode and bytes a cube may arrive with.
-_TEXT_KINDS = frozenset(("T", "U", "S"))
+#: The :attr:`numpy.dtype.kind` codes of the text arrays this store saves: ``O``
+#: and ``T`` as Zarr's variable-length ``string``, ``U`` as
+#: ``fixed_length_utf32`` and ``S`` converted to ``U`` on the way in.
+_STRING_DTYPE_KINDS = frozenset(("O", "S", "T", "U"))
 
 
 def _tiles_the_grid(chunks, grid) -> bool:
@@ -131,6 +133,8 @@ def _complete(_written, dataset, consolidating) -> None:
 
 class Saver(_CFSaver):
     """A manager for saving cubes to a Zarr store."""
+
+    _STRING_DTYPE_KINDS = _STRING_DTYPE_KINDS
 
     def __init__(
         self,
@@ -227,6 +231,10 @@ class Saver(_CFSaver):
         fail over a number the user never passed. With only ``shards``
         given, zarr-python picks an inner chunk that fits it.
 
+        If :data:`iris.fileformats.zarr.SAVE_STRINGS_CONVERT` is set, its
+        :func:`~iris.util.convert_strings` conversion is applied to the cube
+        first, so that the string data written is the converted data.
+
         Raises
         ------
         ValueError
@@ -238,6 +246,10 @@ class Saver(_CFSaver):
             not just create, where adding is not a merge.
 
         """
+        convert_kwargs = SAVE_STRINGS_CONVERT.settings()
+        if convert_kwargs:
+            cube = convert_strings(cube, **convert_kwargs)
+
         if self._dataset.mode in ("a", "r+"):
             cf_name = self._get_element_variable_name(cube, cube)
             if cf_name in self._pre_existing_names:
@@ -249,10 +261,14 @@ class Saver(_CFSaver):
     def _create_string_variable(
         self, cube_or_mesh, cf_name, element, element_dims, data
     ):
-        """Create a variable-length string array.
+        """Create the array that holds this text.
 
         Zarr has a string type, so unlike netCDF there is no trailing
         character dimension to invent and `element_dims` is left alone.
+
+        ``O`` and ``T`` data is saved as Zarr's variable-length ``string``.
+        ``U`` data is saved as ``fixed_length_utf32``, and ``S`` (bytes) as
+        ``U`` of the same width, which is what it is converted to on writing.
 
         Parameters
         ----------
@@ -264,15 +280,37 @@ class Saver(_CFSaver):
             The element being saved. Unused here.
         element_dims : list of str
             The variable's dimension names. **Not** appended to.
-        data : :class:`numpy.ndarray`
-            The string values. Unused here: a Zarr string array has no width.
+        data : :class:`numpy.ndarray` or :class:`dask.array.Array`
+            The string values. Checked for masking by type only, so that no
+            lazy content is computed.
 
         Returns
         -------
         :class:`~iris.fileformats.zarr._dataset.ZarrDatasetVariable`
 
+        Raises
+        ------
+        ValueError
+            If the data is masked. Zarr has no missing-value sentinel for
+            strings, so the mask could not be read back.
+
         """
-        return self._dataset.create_variable(cf_name, str, element_dims)
+        if is_masked_data(data):
+            message = (
+                f"Cannot save the masked string data of {cf_name!r} to Zarr: "
+                "Zarr does not support masked string data. Use "
+                "iris.util.convert_strings(..., fill_masked=...) to replace the "
+                "masked points with a string before saving."
+            )
+            raise ValueError(message)
+
+        if data.dtype.kind == "S":
+            dtype = np.dtype(f"U{data.dtype.itemsize}")
+        elif data.dtype.kind == "U":
+            dtype = data.dtype
+        else:
+            dtype = str
+        return self._dataset.create_variable(cf_name, dtype, element_dims)
 
     def _backend_write(self, data, cf_var) -> bool:
         """Declare a mask, align a lazy source, and collect it.
@@ -289,18 +327,23 @@ class Saver(_CFSaver):
         bool
             True when the write was collected here, which it is for lazy
             data. Real data is left to the base class, which writes it
-            straight in.
+            straight in. Bytes are converted to unicode first, and written
+            here whether lazy or not.
 
         Raises
         ------
         ValueError
             If the data is masked and its dtype has no netCDF default fill
-            value, so that there is no sentinel to declare. This is the one
-            place the mask and the dtype are both known. A text variable
-            gets its own message: a string has no sentinel at all, so there
-            is nothing the caller could pass instead.
+            value, so that there is no sentinel to declare.
 
         """
+        if data.dtype.kind == "S":
+            # Bytes are held as the unicode of the same width.
+            data = data.astype(cf_var.dtype)
+            if not is_lazy_data(data):
+                cf_var[:] = data
+                return True
+
         # `np.ma.is_masked` is true only when something is actually masked,
         # unlike `np.ma.isMaskedArray`, which is true of an np.ma array whose
         # mask is all-False - and Iris produces those routinely, so that
@@ -308,7 +351,8 @@ class Saver(_CFSaver):
         # never marked missing. Lazy data cannot be inspected without
         # computing it, so `is_lazy_masked_data` is the safe answer there:
         # declaring unnecessarily costs an attribute, where not declaring
-        # could lose a real mask silently.
+        # could lose a real mask silently. Masked text never gets here:
+        # `_create_string_variable` refuses it.
         if (
             is_lazy_masked_data(data) or np.ma.is_masked(data)
         ) and "_FillValue" not in cf_var.attributes:
@@ -317,29 +361,13 @@ class Saver(_CFSaver):
                 # zarr-python's own - which says what unwritten storage reads
                 # back as, not that a value is missing. Declaring that as
                 # `_FillValue` would mask every point that legitimately holds
-                # it: every zero of a numeric array, every empty string of a
-                # text one.
-                if cf_var.dtype.kind in _TEXT_KINDS:
-                    # A text array's own fill is the empty string, and
-                    # `iris.fileformats.zarr._decode` does not restore a mask
-                    # from one - it warns and reads the empty strings back as
-                    # data. So there is no sentinel to write and none the
-                    # caller could supply instead, and writing one anyway
-                    # would lose the mask in silence. The netCDF saver cannot
-                    # store this either.
-                    message = (
-                        f"Cannot save the masked string variable "
-                        f"{cf_var.name!r} to Zarr: a string has no "
-                        "missing-value sentinel, so the mask could not be "
-                        "read back."
-                    )
-                else:
-                    message = (
-                        f"Cannot save masked data of dtype {cf_var.dtype} into "
-                        f"the Zarr array {cf_var.name!r}: there is no default "
-                        "missing-value sentinel for that type. Pass an "
-                        "explicit 'fill_value'."
-                    )
+                # it: every zero of a numeric array.
+                message = (
+                    f"Cannot save masked data of dtype {cf_var.dtype} into "
+                    f"the Zarr array {cf_var.name!r}: there is no default "
+                    "missing-value sentinel for that type. Pass an "
+                    "explicit 'fill_value'."
+                )
                 raise ValueError(message)
             # On version 3 the attribute is the masking declaration and the
             # storage fill is not, so a store written with the fill alone

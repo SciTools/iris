@@ -151,6 +151,8 @@ Text can be present  in NetCDF in a variety of ways
 
 The main aspect to be explained here is the storage of bulk text data in *variables*.
 
+.. _iris_strings:
+
 String data in Iris
 ^^^^^^^^^^^^^^^^^^^
 Iris objects can store strings in their data arrays, such as a cube ``.data`` or
