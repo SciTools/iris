@@ -13,7 +13,6 @@ from iris.tests import _shared_utils
 from iris.tests.stock.mesh import sample_mesh, sample_mesh_cube
 from iris.tests.unit.analysis.maths import (
     CubeArithmeticBroadcastingTestMixin,
-    CubeArithmeticCoordsTest,
     MathsAddOperationMixin,
 )
 
@@ -75,7 +74,7 @@ class TestBroadcastingWithMeshAndDerived(
     use_derived = True
 
 
-class TestCoordMatchWithMesh(CubeArithmeticCoordsTest):
+class TestCoordMatchWithMesh:
     """Run the coordinate-mismatch tests with meshcubes."""
 
     def _convert_to_meshcubes(self, cubes, i_dim):
@@ -87,33 +86,33 @@ class TestCoordMatchWithMesh(CubeArithmeticCoordsTest):
                 cube.add_aux_coord(co, i_dim)
             assert cube.mesh is not None
 
-    def _check_no_match(self, dim):
+    def _check_no_match(self, cubes, dim):
         # Duplicate the basic operation, but convert cubes to meshcubes.
-        cube1, cube2 = self.setup_non_matching()
+        cube1, cube2 = cubes
         self._convert_to_meshcubes([cube1, cube2], dim)
         expected = "Insufficient matching coordinate metadata to resolve cubes"
         with pytest.raises(ValueError, match=expected):
             add(cube1, cube2)
 
-    def test_no_match_dim0(self):
-        self._check_no_match(0)
+    def test_no_match_dim0(self, non_matching_cubes):
+        self._check_no_match(non_matching_cubes, 0)
 
-    def test_no_match_dim1(self):
-        self._check_no_match(1)
+    def test_no_match_dim1(self, non_matching_cubes):
+        self._check_no_match(non_matching_cubes, 1)
 
-    def _check_reversed_points(self, dim):
+    def _check_reversed_points(self, cubes, dim):
         # Duplicate the basic operation, but convert cubes to meshcubes.
-        cube1, cube2 = self.setup_reversed()
+        cube1, cube2 = cubes
         self._convert_to_meshcubes([cube1, cube2], dim)
         expected = "Coordinate '.*' has different points"
         with pytest.raises(ValueError, match=expected):
             add(cube1, cube2)
 
-    def test_reversed_points_dim0(self):
-        self._check_reversed_points(0)
+    def test_reversed_points_dim0(self, reversed_cubes):
+        self._check_reversed_points(reversed_cubes, 0)
 
-    def test_reversed_points_dim1(self):
-        self._check_reversed_points(1)
+    def test_reversed_points_dim1(self, reversed_cubes):
+        self._check_reversed_points(reversed_cubes, 1)
 
 
 class TestBasicMeshOperation:
