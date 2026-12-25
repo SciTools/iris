@@ -1,0 +1,2 @@
+Fixed :meth:`~iris.cube.Cube.interpolate` failing when a numeric time sample
+equals the coordinate's reference time. (:issue:`7376`)

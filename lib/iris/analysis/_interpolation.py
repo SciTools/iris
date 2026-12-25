@@ -6,6 +6,7 @@
 
 from collections import namedtuple
 from itertools import product
+from numbers import Number
 import operator
 
 import numpy as np
@@ -46,6 +47,8 @@ def _canonical_sample_points(coords, sample_points):
         if coord.units.is_time_reference():
 
             def convert_date(date):
+                if isinstance(date, Number):
+                    return date
                 try:
                     date = coord.units.date2num(date)
                 except AttributeError:
