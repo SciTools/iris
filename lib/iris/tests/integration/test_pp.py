@@ -810,6 +810,31 @@ class TestZonalMeanBounds:
         assert cube.coord("longitude").has_bounds()
 
 
+def test_aggregated_by_preserves_partial_pp_mask(tmp_path):
+    """Grouped indices merge PP fields with and without missing values."""
+    values = np.array([1, 2, 4, 4, 8, 6, 11, 8], dtype=np.float32)
+    data = np.ma.array(np.broadcast_to(values[:, None, None], (8, 2, 2)), copy=True)
+    data[3, 0, 0] = np.ma.masked
+    time = DimCoord(np.arange(8), standard_name="time", units="days since 2000-01-01")
+    lat = DimCoord([20.0, 21.0], standard_name="latitude", units="degrees_north")
+    lon = DimCoord([40.0, 41.0], standard_name="longitude", units="degrees_east")
+    cube = Cube(data, dim_coords_and_dims=[(time, 0), (lat, 1), (lon, 2)])
+    path = tmp_path / "partial_mask.pp"
+    iris.save(cube, path)
+    loaded = iris.load_cube(path)
+    loaded.data = loaded.lazy_data().rechunk({0: (3, 3, 2)})
+    group = AuxCoord([0, 1, 1, 0, 0, 1, 0, 1], long_name="sampling_period")
+    loaded.add_aux_coord(group, 0)
+
+    result = loaded.aggregated_by("sampling_period", iris.analysis.STD_DEV)
+
+    assert result.has_lazy_data()
+    expected = np.sqrt(np.array([[[79, 58], [58, 58]], [[20, 20], [20, 20]]]) / 3)
+    actual = result.data
+    assert not np.ma.getmaskarray(actual).any()
+    np.testing.assert_allclose(actual, expected, rtol=1e-6)
+
+
 @_shared_utils.skip_data
 class TestLoadPartialMask:
     def test_data(self):
@@ -825,4 +850,5 @@ class TestLoadPartialMask:
         cube = iris.load_cube(filename)
 
         assert expected_data.dtype == cube.data.dtype
+        assert cube.data.fill_value == 63
         _shared_utils.assert_masked_array_equal(expected_data, cube.data, strict=False)
