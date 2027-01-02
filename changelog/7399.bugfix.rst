@@ -1,0 +1,3 @@
+:user:`go165` preserved the mask of lazy aggregation results when applying the
+``mdtol`` threshold. Sample variance and standard deviation stay masked when
+there are too few observations to calculate them.
